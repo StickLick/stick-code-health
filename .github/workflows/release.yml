@@ -81,6 +81,7 @@ jobs:
           fi
 
       - name: Publish to npm via Trusted Publishing (OIDC)
+        if: vars.NPM_TRUSTED_PUBLISHING == 'true'
         run: |
           VER="${{ steps.meta.outputs.version }}"
           if npm view "stick-code-health@${VER}" version >/dev/null 2>&1; then
