@@ -1,0 +1,46 @@
+{
+  "name": "stick-code-health",
+  "version": "1.0.0",
+  "description": "Autonomous, low-context active & passive code health, architecture, reuse, and security toolkit for AI coding agents (Antigravity, Claude Code, Cursor, Codex/Universal).",
+  "type": "module",
+  "license": "MIT",
+  "author": "StickLick (StickNuts)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/StickLick/stick-code-health.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "stick-code-health": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "audit": "node ./bin/cli.mjs audit",
+    "check": "node ./bin/cli.mjs check",
+    "install:harness": "node ./scripts/install.mjs",
+    "build:dist": "node ./scripts/build-dist.mjs",
+    "test": "node --test test/*.test.mjs",
+    "self-check": "node ./bin/cli.mjs audit . --no-save --offline"
+  },
+  "dependencies": {
+    "dependency-cruiser": "^18.9.1",
+    "jscpd": "^5.0.0",
+    "knip": "^5.88.1",
+    "oxlint": "^1.98.0"
+  },
+  "keywords": [
+    "code-health",
+    "ai-agents",
+    "antigravity",
+    "claude-code",
+    "cursor",
+    "agent-skills",
+    "oxlint",
+    "knip",
+    "dependency-cruiser",
+    "jscpd",
+    "security",
+    "static-analysis"
+  ]
+}

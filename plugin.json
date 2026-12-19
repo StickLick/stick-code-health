@@ -1,0 +1,10 @@
+{
+  "name": "stick-code-health",
+  "displayName": "Stick Code Health",
+  "version": "1.0.0",
+  "description": "Autonomous, low-context active & passive code health, architecture, reuse, and security toolkit (oxlint, dependency-cruiser, knip, jscpd, leak & secret scanning).",
+  "suggestedPrompts": [
+    "Run stick-code-health audit on this project and report the top architectural, reuse, and security findings",
+    "Check incremental code health on my recent diff with stick-code-health"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "stick-code-health-passive": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|mcp_agy-fast_fast_apply_edits",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/adapter.mjs --harness antigravity",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/adapter.mjs --harness antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}

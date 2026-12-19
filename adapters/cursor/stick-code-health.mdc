@@ -1,0 +1,11 @@
+---
+description: Core passive code health, architecture, reuse, leak, and security invariants.
+alwaysApply: true
+---
+
+- Keep pure domain/core logic decoupled from UI, rendering, and platform adapters with no circular imports.
+- Target `<= 450` lines per module; split growing god-files instead of expanding them.
+- Search and reuse existing helpers before introducing duplicate or near-duplicate code.
+- Pair every listener, timer, `requestAnimationFrame`, subscription, and resource allocation with cleanup/`dispose()`.
+- Never hardcode secrets or pass untrusted data to `innerHTML`, `outerHTML`, `eval`, or `new Function`.
+- Address `[stick-code-health]` hook notices before finishing the task.

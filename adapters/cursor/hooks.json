@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "hooks": {
+    "afterFileEdit": [
+      {
+        "command": "node \"<TOOL_ROOT>/hooks/adapter.mjs\" --harness cursor"
+      }
+    ]
+  }
+}

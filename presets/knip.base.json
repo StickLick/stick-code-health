@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignore": [
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    "android/**",
+    "ios/**",
+    "dist-bundles/**",
+    "**/*.d.ts"
+  ],
+  "ignoreDependencies": [
+    "oxlint",
+    "knip",
+    "dependency-cruiser",
+    "jscpd"
+  ]
+}
