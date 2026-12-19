@@ -12,7 +12,7 @@ import {
   formatDiffAuditMarkdown, formatCrossAuditMarkdown,
 } from './format.mjs';
 import { getProvidersForProject, listProviders } from './providers/registry.mjs';
-import { extractAllowedDotSegments, isIgnoredPath } from './providers/js-ts/tools.mjs';
+import { DEFAULT_IGNORE_DIRS, extractAllowedDotSegments, isIgnoredPath } from './providers/js-ts/tools.mjs';
 import { formatCatalogMarkdown } from './providers/js-ts/reuse.mjs';
 
 export const TOOL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,8 +21,8 @@ const SUM_METRIC_KEYS = [
   'files', 'loc', 'tscErrors', 'oxlintErrors', 'oxlintWarns',
   'depcruiseErrors', 'cycles', 'orphans', 'unusedFiles', 'unusedExports',
   'unusedDeps', 'dupClones', 'dupLines', 'criticalSecrets', 'trackedEnv',
-  'securitySinks', 'auditCritical', 'auditHigh', 'godFiles', 'dataFiles', 'godFileExcessLoc', 'godFunctions',
-  'deepNesting', 'leaks',
+  'securitySinks', 'auditCritical', 'auditHigh', 'godFiles', 'dataFiles', 'godFileExcessLoc', 'godFnExcessLoc', 'godFunctions',
+  'deepNesting', 'leaks', 'leakAllocs',
 ];
 
 function mergeProviderMetrics(results) {
@@ -68,7 +68,7 @@ function getGitChangedFiles(projectDir) {
   });
   if (topRes.status !== 0 || !topRes.stdout) return [];
   const topLevel = topRes.stdout.trim();
-  const statusRes = spawnSync('git', ['status', '--porcelain', '-uall'], {
+  const statusRes = spawnSync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain', '-uall'], {
     cwd: topLevel, encoding: 'utf8', shell: false, windowsHide: true,
   });
   if (statusRes.status !== 0 || !statusRes.stdout) return [];
@@ -77,6 +77,7 @@ function getGitChangedFiles(projectDir) {
     if (line.length < 4) continue;
     let rel = line.slice(3).trim();
     if (rel.includes(' -> ')) rel = rel.split(' -> ').pop().trim();
+    if (rel.startsWith('"') && rel.endsWith('"')) rel = rel.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
     const abs = path.resolve(topLevel, rel);
     if (!fs.existsSync(abs)) continue;
     if (!isInsideDir(projectDir, abs)) continue;
@@ -276,9 +277,9 @@ export function runCheckFiles(files, opts = {}) {
       && (fs.existsSync(path.join(explicitDir, 'package.json')) || fs.existsSync(path.join(explicitDir, 'tsconfig.json')))
       ? explicitDir
       : findNearestProjectRoot(abs);
-    const allowedDot = extractAllowedDotSegments(opts.roots);
     const relToRoot = path.relative(projectDir, abs).replace(/\\/g, '/');
-    if (isIgnoredPath(relToRoot, allowedDot)) continue;
+    if (relToRoot.split('/').some((seg) => DEFAULT_IGNORE_DIRS.has(seg))) continue;
+    if (opts.roots && isIgnoredPath(relToRoot, extractAllowedDotSegments(opts.roots))) continue;
 
     for (const provider of matching) {
       const key = `${projectDir}::${provider.id}`;

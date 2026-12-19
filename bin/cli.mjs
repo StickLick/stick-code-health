@@ -77,6 +77,14 @@ function appendCsvList(target, raw) {
   return target;
 }
 
+function parseNumberFlag(flag, raw, { min = 1, max = Infinity } = {}) {
+  const n = Number(raw);
+  if (String(raw).trim() === '' || !Number.isFinite(n) || n < min || n > max) {
+    throw new Error(`Invalid value for ${flag}: ${raw}`);
+  }
+  return n;
+}
+
 function parseAuditArgs(args) {
   const opts = {};
   const positional = [];
@@ -90,10 +98,10 @@ function parseAuditArgs(args) {
     else if (flag === '--out') { const v = takeValue(args, i, flag, inlineVal); opts.out = v.value; i += v.consumed; }
     else if (flag === '--report-path') { const v = takeValue(args, i, flag, inlineVal); opts.reportPath = v.value; i += v.consumed; }
     else if (flag === '--catalog-out') { const v = takeValue(args, i, flag, inlineVal); opts.catalogOut = v.value; i += v.consumed; }
-    else if (flag === '--min-score') { const v = takeValue(args, i, flag, inlineVal); opts.minScore = Number(v.value); i += v.consumed; }
-    else if (flag === '--max-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxLines = Number(v.value); i += v.consumed; }
-    else if (flag === '--max-fn-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxFnLines = Number(v.value); i += v.consumed; }
-    else if (flag === '--max-depth') { const v = takeValue(args, i, flag, inlineVal); opts.maxDepth = Number(v.value); i += v.consumed; }
+    else if (flag === '--min-score') { const v = takeValue(args, i, flag, inlineVal); opts.minScore = parseNumberFlag(flag, v.value, { min: 0, max: 100 }); i += v.consumed; }
+    else if (flag === '--max-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxLines = parseNumberFlag(flag, v.value, { min: 1 }); i += v.consumed; }
+    else if (flag === '--max-fn-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxFnLines = parseNumberFlag(flag, v.value, { min: 1 }); i += v.consumed; }
+    else if (flag === '--max-depth') { const v = takeValue(args, i, flag, inlineVal); opts.maxDepth = parseNumberFlag(flag, v.value, { min: 1 }); i += v.consumed; }
     else if (flag === '--json') opts.json = true;
     else if (flag === '--full') opts.full = true;
     else if (flag === '--offline') opts.offline = true;
@@ -118,7 +126,7 @@ function parseCheckArgs(args) {
     if (!raw.startsWith('-')) { opts.files.push(raw); continue; }
     const [flag, inlineVal] = splitFlag(raw);
     if (flag === '--staged') opts.staged = true;
-    else if (flag === '--max-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxLines = Number(v.value); i += v.consumed; }
+    else if (flag === '--max-lines') { const v = takeValue(args, i, flag, inlineVal); opts.maxLines = parseNumberFlag(flag, v.value, { min: 1 }); i += v.consumed; }
     else if (flag === '--quiet') opts.quiet = true;
     else throw new Error(`Unknown check option: ${flag}`);
   }

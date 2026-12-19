@@ -53,6 +53,8 @@ function walkDir(dir, projectDir, out, seen, prefix = '', allowedDotSegments = n
 function scanHeuristicsAndSecurity(files, opts = {}) {
   let loc = 0;
   let godFileExcessLoc = 0;
+  let godFnExcessLoc = 0;
+  let leakAllocs = 0;
   let maxFileLoc = 0;
   const godFiles = [];
   const dataFiles = [];
@@ -71,6 +73,8 @@ function scanHeuristicsAndSecurity(files, opts = {}) {
     loc += h.lines;
     if (!isTestFile(file.relPath) && h.dataFiles.length === 0 && h.lines > maxFileLoc) maxFileLoc = h.lines;
     for (const g of h.godFiles) godFileExcessLoc += Math.max(0, g.excess ?? (g.lines - hOpts.maxLines));
+    for (const fn of h.godFunctions) godFnExcessLoc += Math.max(0, fn.lines - hOpts.maxFnLines);
+    for (const lk of h.leaks) leakAllocs += Math.max(0, Number(lk.alloc || 0));
     godFiles.push(...h.godFiles);
     dataFiles.push(...h.dataFiles);
     godFunctions.push(...h.godFunctions);
@@ -81,7 +85,7 @@ function scanHeuristicsAndSecurity(files, opts = {}) {
     secrets.push(...sec.secrets);
     sinks.push(...sec.sinks);
   }
-  return { loc, godFiles, dataFiles, godFileExcessLoc, maxFileLoc, godFunctions, deepNesting, leaks, secrets, sinks };
+  return { loc, godFiles, dataFiles, godFileExcessLoc, godFnExcessLoc, leakAllocs, maxFileLoc, godFunctions, deepNesting, leaks, secrets, sinks };
 }
 
 export const jsTsProvider = {
@@ -167,10 +171,12 @@ export const jsTsProvider = {
       godFiles: hs.godFiles.length,
       dataFiles: hs.dataFiles.length,
       godFileExcessLoc: hs.godFileExcessLoc,
+      godFnExcessLoc: hs.godFnExcessLoc,
       maxFileLoc: hs.maxFileLoc,
       godFunctions: hs.godFunctions.length,
       deepNesting: hs.deepNesting.length,
       leaks: hs.leaks.length,
+      leakAllocs: hs.leakAllocs,
     };
 
     return {
@@ -248,7 +254,9 @@ export const jsTsProvider = {
       if (!fs.existsSync(abs)) continue;
       if (!EXT_SET.has(path.extname(abs)) || abs.endsWith('.d.ts') || MINIFIED_FILE_RE.test(path.basename(abs))) continue;
       const rel = path.relative(projectDir, abs).replace(/\\/g, '/');
-      if (isIgnoredPath(rel, allowedDot)) continue;
+      const inIgnoredDir = rel.split('/').some((seg) => DEFAULT_IGNORE_DIRS.has(seg));
+      if (inIgnoredDir) continue;
+      if (opts.roots && isIgnoredPath(rel, allowedDot)) continue;
       matched.push(abs);
       let text;
       try {

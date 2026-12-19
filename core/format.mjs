@@ -25,31 +25,61 @@ function fmtToolDetail(tool, normalText) {
   return normalText;
 }
 
+function mergeProvidersData(report) {
+  const providers = Array.isArray(report.providers) ? report.providers : [];
+  const sec = { secrets: [], trackedEnv: [], sinks: [], depAudit: null };
+  const heur = { godFiles: [], dataFiles: [], godFunctions: [], deepNesting: [], leaks: [] };
+  const reuse = { clusters: [], duplicateExports: [] };
+  const tools = {};
+  for (const p of providers) {
+    if (!p || typeof p !== 'object') continue;
+    const ps = p.security || {};
+    sec.secrets.push(...(ps.secrets || []));
+    sec.trackedEnv.push(...(ps.trackedEnv || []));
+    sec.sinks.push(...(ps.sinks || []));
+    if (!sec.depAudit || (sec.depAudit.skipped && ps.depAudit && !ps.depAudit.skipped)) sec.depAudit = ps.depAudit || sec.depAudit;
+    const ph = p.heuristics || {};
+    heur.godFiles.push(...(ph.godFiles || []));
+    heur.dataFiles.push(...(ph.dataFiles || []));
+    heur.godFunctions.push(...(ph.godFunctions || []));
+    heur.deepNesting.push(...(ph.deepNesting || []));
+    heur.leaks.push(...(ph.leaks || []));
+    const pr = p.reuse || {};
+    reuse.clusters.push(...(pr.clusters || []));
+    reuse.duplicateExports.push(...(pr.duplicateExports || []));
+    for (const [k, v] of Object.entries(p.tools || {})) {
+      if (!tools[k]) {
+        tools[k] = { ...v, samples: [...(v && v.samples ? v.samples : [])] };
+      } else if (v) {
+        tools[k].parseError = Boolean(tools[k].parseError || v.parseError);
+        tools[k].skipped = Boolean(tools[k].skipped && v.skipped);
+        tools[k].available = tools[k].available !== false || v.available !== false;
+        if (v.samples) tools[k].samples.push(...v.samples);
+      }
+    }
+  }
+  return { sec, heur, tools, reuse };
+}
+
 function collectTopHotspots(report, limit = 5) {
   const items = [];
-  const p = report.providers && report.providers[0] ? report.providers[0] : {};
-  const sec = p.security || {};
-  const heur = p.heuristics || {};
-  const tools = p.tools || {};
-  const reuse = p.reuse || {};
+  const { sec, heur, tools, reuse } = mergeProvidersData(report);
 
-  for (const s of sec.secrets || []) items.push(`[secret] \`${s.file}:${s.line}\` - ${s.rule} (${s.masked})`);
-  for (const envFile of sec.trackedEnv || []) items.push(`[secret] \`${envFile}\` - tracked .env file in git`);
+  for (const s of sec.secrets) items.push(`[secret] \`${s.file}:${s.line}\` - ${s.rule} (${s.masked})`);
+  for (const envFile of sec.trackedEnv) items.push(`[secret] \`${envFile}\` - tracked .env file in git`);
   for (const c of (tools.depcruise && tools.depcruise.samples) || []) items.push(`[arch] \`${c.from}\` -> \`${c.to}\` (${c.rule})`);
-  for (const sink of sec.sinks || []) items.push(`[security] \`${sink.file}:${sink.line}\` - ${sink.rule}`);
-  for (const leak of heur.leaks || []) items.push(`[leak] \`${leak.file}\` - ${leak.kind} (${leak.alloc} alloc / ${leak.clean} cleanup)`);
-  for (const gf of heur.godFiles || []) items.push(`[size] \`${gf.file}\` - ${gf.lines} lines`);
-  for (const fn of heur.godFunctions || []) items.push(`[fn] \`${fn.file}:${fn.line}\` - \`${fn.name}\` (${fn.lines} lines, depth ${fn.maxDepth})`);
-  for (const cl of (reuse.clusters || []).slice(0, 2)) items.push(`[reuse] semantic cluster \`${cl.root}\` across ${cl.files.length} files`);
+  for (const sink of sec.sinks) items.push(`[security] \`${sink.file}:${sink.line}\` - ${sink.rule}`);
+  for (const leak of heur.leaks) items.push(`[leak] \`${leak.file}\` - ${leak.kind} (${leak.alloc} alloc / ${leak.clean} cleanup)`);
+  for (const gf of heur.godFiles) items.push(`[size] \`${gf.file}\` - ${gf.lines} lines`);
+  for (const fn of heur.godFunctions) items.push(`[fn] \`${fn.file}:${fn.line}\` - \`${fn.name}\` (${fn.lines} lines, depth ${fn.maxDepth})`);
+  for (const cl of reuse.clusters.slice(0, 2)) items.push(`[reuse] semantic cluster \`${cl.root}\` across ${cl.files.length} files`);
   return limit > 0 ? items.slice(0, limit) : items;
 }
 
 export function formatCompactMarkdown(report) {
   const m = report.metrics;
   const d = report.delta || {};
-  const p = report.providers && report.providers[0] ? report.providers[0] : {};
-  const tools = p.tools || {};
-  const sec = p.security || {};
+  const { sec, tools } = mergeProvidersData(report);
   const lines = [];
 
   lines.push(`# Code Health - ${report.packageName} (${report.profile})`);
@@ -95,11 +125,7 @@ export function formatCompactMarkdown(report) {
 
 export function formatFullMarkdown(report) {
   const sections = [formatCompactMarkdown(report).trimEnd()];
-  const p = report.providers && report.providers[0] ? report.providers[0] : {};
-  const sec = p.security || {};
-  const heur = p.heuristics || {};
-  const tools = p.tools || {};
-  const reuse = p.reuse || {};
+  const { sec, heur, tools, reuse } = mergeProvidersData(report);
 
   if ((sec.secrets || []).length > 0 || (sec.trackedEnv || []).length > 0 || (sec.sinks || []).length > 0) {
     sections.push('\n## Security Findings');

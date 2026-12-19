@@ -1,6 +1,6 @@
 {
   "name": "stick-code-health",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Autonomous, low-context active & passive code health, architecture, reuse, and security toolkit for AI coding agents.",
   "author": {
     "name": "StickLick (StickNuts)"

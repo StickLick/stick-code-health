@@ -146,9 +146,9 @@ export function computeDelta(prevMetrics, currMetrics) {
   const keys = [
     'score', 'tscErrors', 'oxlintErrors', 'oxlintWarns', 'depcruiseErrors',
     'cycles', 'criticalSecrets', 'trackedEnv', 'securitySinks', 'auditCritical',
-    'auditHigh', 'dupPercent', 'godFiles', 'dataFiles', 'godFileExcessLoc',
+    'auditHigh', 'dupPercent', 'godFiles', 'dataFiles', 'godFileExcessLoc', 'godFnExcessLoc',
     'maxFileLoc', 'godFunctions', 'deepNesting',
-    'leaks', 'unusedFiles', 'unusedExports', 'unusedDeps',
+    'leaks', 'leakAllocs', 'unusedFiles', 'unusedExports', 'unusedDeps',
   ];
   const delta = {};
   for (const key of keys) {
@@ -168,9 +168,21 @@ const REGRESSION_RULES = [
   { key: 'securitySinks', label: 'security sinks' },
   { key: 'auditCritical', label: 'critical prod CVEs' },
   { key: 'auditHigh', label: 'high prod CVEs' },
-  { key: 'godFunctions', label: 'god-functions' },
-  { key: 'leaks', label: 'resource leaks' },
 ];
+
+function checkPairedMetric(prevMetrics, currMetrics, primaryKey, primaryLabel, fallbackKey, fallbackLabel, reasons) {
+  const hasPrev = typeof prevMetrics[primaryKey] === 'number' && Number.isFinite(prevMetrics[primaryKey]);
+  const hasCurr = typeof currMetrics[primaryKey] === 'number' && Number.isFinite(currMetrics[primaryKey]);
+  if (hasPrev && hasCurr) {
+    if (currMetrics[primaryKey] > prevMetrics[primaryKey]) {
+      reasons.push(`${primaryLabel}: ${prevMetrics[primaryKey]} -> ${currMetrics[primaryKey]} (+${currMetrics[primaryKey] - prevMetrics[primaryKey]})`);
+    }
+    return;
+  }
+  const prev = num(prevMetrics[fallbackKey]);
+  const curr = num(currMetrics[fallbackKey]);
+  if (curr > prev) reasons.push(`${fallbackLabel}: ${prev} -> ${curr} (+${curr - prev})`);
+}
 
 export function checkRegression(prevMetrics, currMetrics) {
   if (!prevMetrics || !currMetrics) return { regressed: false, reasons: [] };
@@ -180,17 +192,9 @@ export function checkRegression(prevMetrics, currMetrics) {
     const curr = num(currMetrics[rule.key]);
     if (curr > prev) reasons.push(`${rule.label}: ${prev} -> ${curr} (+${curr - prev})`);
   }
-  const hasPrevEx = typeof prevMetrics.godFileExcessLoc === 'number' && Number.isFinite(prevMetrics.godFileExcessLoc);
-  const hasCurrEx = typeof currMetrics.godFileExcessLoc === 'number' && Number.isFinite(currMetrics.godFileExcessLoc);
-  if (hasPrevEx && hasCurrEx) {
-    const prevEx = prevMetrics.godFileExcessLoc;
-    const currEx = currMetrics.godFileExcessLoc;
-    if (currEx > prevEx) reasons.push(`god-file excess LOC: ${prevEx} -> ${currEx} (+${currEx - prevEx})`);
-  } else {
-    const prevGf = num(prevMetrics.godFiles);
-    const currGf = num(currMetrics.godFiles);
-    if (currGf > prevGf) reasons.push(`god-files: ${prevGf} -> ${currGf} (+${currGf - prevGf})`);
-  }
+  checkPairedMetric(prevMetrics, currMetrics, 'godFileExcessLoc', 'god-file excess LOC', 'godFiles', 'god-files', reasons);
+  checkPairedMetric(prevMetrics, currMetrics, 'godFnExcessLoc', 'god-function excess LOC', 'godFunctions', 'god-functions', reasons);
+  checkPairedMetric(prevMetrics, currMetrics, 'leakAllocs', 'resource leak allocs', 'leaks', 'resource leaks', reasons);
   const prevScore = num(prevMetrics.score);
   const currScore = num(currMetrics.score);
   if (currScore < prevScore) {

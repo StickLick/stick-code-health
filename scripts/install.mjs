@@ -21,6 +21,27 @@ const HOOK_MARKER = '# stick-code-health-managed';
 const toPosix = (p) => p.replace(/\\/g, '/');
 const escapeShDouble = (s) => s.replace(/([\\"$`])/g, '\\$1');
 
+function isEphemeralNpxRoot(dir) {
+  return /[\\/]_npx[\\/]/.test(dir) || process.env.STICK_CODE_HEALTH_FORCE_NPX_STAGE === '1';
+}
+
+function resolveStableToolRoot(dryRun) {
+  if (!isEphemeralNpxRoot(TOOL_ROOT)) return TOOL_ROOT;
+  const stableDest = process.env.STICK_CODE_HEALTH_HOME
+    ? path.resolve(process.env.STICK_CODE_HEALTH_HOME)
+    : path.join(os.homedir(), '.stick-code-health');
+  const entries = ['core', 'bin', 'hooks', 'presets', 'skills', 'rules', 'adapters', '.claude-plugin', 'plugin.json', 'hooks.json', 'package.json', 'LICENSE'];
+  for (const rel of entries) {
+    const src = path.join(TOOL_ROOT, rel);
+    if (fs.existsSync(src)) copyTree(src, path.join(stableDest, rel), dryRun);
+  }
+  console.log(`Detected ephemeral npx cache; staged persistent runtime at ${stableDest}`);
+  if (!dryRun && !fs.existsSync(path.join(stableDest, 'node_modules'))) {
+    console.log(`Note: run "npm install --omit=dev" in ${stableDest} for bundled static analysis binaries.`);
+  }
+  return stableDest;
+}
+
 function printHelp() {
   console.log(`Usage:
   node scripts/install.mjs --harness <name> [options]
@@ -108,13 +129,13 @@ function copyTree(src, dst, dryRun) {
   }
 }
 
-function installSkillFile(dst, dryRun) {
+function installSkillFile(dst, dryRun, toolRoot = TOOL_ROOT) {
   const src = requireAsset(path.join('skills', 'stick-code-health', 'SKILL.md'));
   if (path.resolve(src) === path.resolve(dst)) {
     console.log(`skip identical path ${dst}`);
     return;
   }
-  const rendered = fs.readFileSync(src, 'utf8').replaceAll('<toolDir>', () => toPosix(TOOL_ROOT));
+  const rendered = fs.readFileSync(src, 'utf8').replaceAll('<toolDir>', () => toPosix(toolRoot));
   writeText(dst, rendered, dryRun);
 }
 
@@ -155,14 +176,16 @@ function installAntigravity(opts) {
 }
 
 function installClaudeCode(opts) {
-  const adapterPath = requireAsset(path.join('hooks', 'adapter.mjs'));
+  requireAsset(path.join('hooks', 'adapter.mjs'));
+  const stableRoot = resolveStableToolRoot(opts.dryRun);
+  const adapterPath = path.join(stableRoot, 'hooks', 'adapter.mjs');
   const adapterCmd = `node "${toPosix(adapterPath)}" --harness claude-code`;
   const skillDst = opts.dest
     ? path.join(opts.dest, 'SKILL.md')
     : opts.global
       ? path.join(os.homedir(), '.claude', 'skills', 'stick-code-health', 'SKILL.md')
       : path.join(opts.project, '.claude', 'skills', 'stick-code-health', 'SKILL.md');
-  installSkillFile(skillDst, opts.dryRun);
+  installSkillFile(skillDst, opts.dryRun, stableRoot);
 
   if (!opts.global) {
     const settingsPath = path.join(opts.project, '.claude', 'settings.local.json');
@@ -186,15 +209,17 @@ function installClaudeCode(opts) {
     settings.hooks.PostToolUse = post;
     writeText(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, opts.dryRun);
   }
-  console.log(`Or load natively in Claude Code via: claude --plugin-dir "${toPosix(TOOL_ROOT)}"`);
+  console.log(`Or load natively in Claude Code via: claude --plugin-dir "${toPosix(stableRoot)}"`);
 }
 
 function installCursor(opts) {
   const cursorDir = opts.dest || path.join(opts.project, '.cursor');
   const ruleSrc = requireAsset(path.join('adapters', 'cursor', 'stick-code-health.mdc'));
-  const adapterPath = requireAsset(path.join('hooks', 'adapter.mjs'));
+  requireAsset(path.join('hooks', 'adapter.mjs'));
+  const stableRoot = resolveStableToolRoot(opts.dryRun);
+  const adapterPath = path.join(stableRoot, 'hooks', 'adapter.mjs');
   copyFileSafe(ruleSrc, path.join(cursorDir, 'rules', 'stick-code-health.mdc'), opts.dryRun);
-  installSkillFile(path.join(cursorDir, 'skills', 'stick-code-health', 'SKILL.md'), opts.dryRun);
+  installSkillFile(path.join(cursorDir, 'skills', 'stick-code-health', 'SKILL.md'), opts.dryRun, stableRoot);
 
   const hooksPath = path.join(cursorDir, 'hooks.json');
   const hooksCfg = readJsonOrEmpty(hooksPath);
@@ -212,7 +237,8 @@ function installCursor(opts) {
 function installUniversal(opts) {
   const base = opts.dest || opts.project;
   const snippetSrc = requireAsset(path.join('adapters', 'universal', 'AGENTS.snippet.md'));
-  installSkillFile(path.join(base, '.agents', 'skills', 'stick-code-health', 'SKILL.md'), opts.dryRun);
+  const stableRoot = resolveStableToolRoot(opts.dryRun);
+  installSkillFile(path.join(base, '.agents', 'skills', 'stick-code-health', 'SKILL.md'), opts.dryRun, stableRoot);
   const snippet = fs.readFileSync(snippetSrc, 'utf8').trim();
   const agentsPath = path.join(base, 'AGENTS.md');
   if (!fs.existsSync(agentsPath)) return writeText(agentsPath, `${snippet}\n`, opts.dryRun);
@@ -232,6 +258,7 @@ function installUniversal(opts) {
 
 function installGitHook(opts) {
   const templateSrc = requireAsset(path.join('adapters', 'universal', 'pre-commit.sh'));
+  const stableRoot = resolveStableToolRoot(opts.dryRun);
   const hooksDir = resolveGitHooksDir(opts.project);
   const hookPath = path.join(hooksDir, 'pre-commit');
   if (fs.existsSync(hookPath)) {
@@ -247,7 +274,7 @@ function installGitHook(opts) {
     }
   }
   const template = fs.readFileSync(templateSrc, 'utf8').replace(/\r\n/g, '\n');
-  const script = template.replace('<TOOL_ROOT>', () => escapeShDouble(toPosix(TOOL_ROOT)));
+  const script = template.replace('<TOOL_ROOT>', () => escapeShDouble(toPosix(stableRoot)));
   writeText(hookPath, script, opts.dryRun, 0o755);
 }
 

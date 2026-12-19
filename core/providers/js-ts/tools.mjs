@@ -73,18 +73,26 @@ function hasBinIn(dir, candidates) {
   }
   return null;
 }
+function hasWorkspaceMarker(dir) {
+  if (fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) return true;
+  const pkgPath = path.join(dir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return false;
+  try { return Boolean(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).workspaces); } catch { return false; }
+}
 function collectProjectBinDirs(projectDir) {
   const start = path.resolve(projectDir);
   const chain = [];
   let cur = start;
+  let wsMatch = null;
   for (let level = 0; level <= 4; level += 1) {
     chain.push(cur);
     if (fs.existsSync(path.join(cur, '.git'))) return chain;
+    if (level > 0 && hasWorkspaceMarker(cur)) wsMatch = [...chain];
     const parent = path.dirname(cur);
     if (parent === cur) break;
     cur = parent;
   }
-  return [start];
+  return wsMatch || [start];
 }
 export function findBin(projectDir, toolRoot, name) {
   const candidates = process.platform === 'win32' ? [`${name}.cmd`, `${name}.exe`, name] : [name];
@@ -182,6 +190,19 @@ export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
   return { available: true, isFallback: cfg.isFallback, parseError: false, errors, warnings, samples };
 }
 
+function isSolutionTsconfig(tsconfigPath) {
+  try {
+    const raw = fs.readFileSync(tsconfigPath, 'utf8').replace(/^\uFEFF/, '');
+    const stripped = raw.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '"' ? m : ''))
+      .replace(/"(?:\\.|[^"\\])*"|,\s*([}\]])/g, (m, close) => (close || m));
+    const parsed = JSON.parse(stripped);
+    if (!parsed || !Array.isArray(parsed.references) || parsed.references.length === 0) return false;
+    return (Array.isArray(parsed.files) && parsed.files.length === 0) || !Array.isArray(parsed.include);
+  } catch {
+    return false;
+  }
+}
+
 export function runTsc(projectDir, toolRoot, opts = {}) {
   const tsconfig = path.join(projectDir, 'tsconfig.json');
   if (!fs.existsSync(tsconfig)) {
@@ -189,7 +210,10 @@ export function runTsc(projectDir, toolRoot, opts = {}) {
   }
   const bin = findBin(projectDir, toolRoot, 'tsc');
   if (!bin) return { skipped: true, reason: 'tsc not installed', errors: 0, samples: [] };
-  const res = runCmd(bin, ['--noEmit', '--pretty', 'false', '-p', tsconfig], {
+  const tscArgs = isSolutionTsconfig(tsconfig)
+    ? ['-b', '--noEmit', '--pretty', 'false', tsconfig]
+    : ['--noEmit', '--pretty', 'false', '-p', tsconfig];
+  const res = runCmd(bin, tscArgs, {
     cwd: projectDir,
     timeout: opts.timeout || 45000,
   });

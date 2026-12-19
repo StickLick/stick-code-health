@@ -1,18 +1,33 @@
+import { stripCommentsAndStrings } from './heuristics.mjs';
+
 const EXPORT_RE = /^\s*export\s+(?:async\s+)?(?:function\*?|const|let|var|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm;
 const DEFAULT_EXPORT_FN_RE = /^\s*export\s+default\s+(?:async\s+)?(?:function\*?|class)\s+([A-Za-z_$][\w$]*)/gm;
+const NAMED_EXPORT_LIST_RE = /^\s*export\s+(?:type\s+)?\{([^}]+)\}/gm;
 
 export function extractExports(src) {
+  const clean = stripCommentsAndStrings(String(src || ''));
   const names = [];
   const seen = new Set();
+  const add = (name) => {
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  };
   for (const re of [EXPORT_RE, DEFAULT_EXPORT_FN_RE]) {
     re.lastIndex = 0;
     let match;
-    while ((match = re.exec(src)) !== null) {
-      const name = match[1];
-      if (!seen.has(name)) {
-        seen.add(name);
-        names.push(name);
-      }
+    while ((match = re.exec(clean)) !== null) add(match[1]);
+  }
+  NAMED_EXPORT_LIST_RE.lastIndex = 0;
+  let listMatch;
+  while ((listMatch = NAMED_EXPORT_LIST_RE.exec(clean)) !== null) {
+    for (const part of listMatch[1].split(',')) {
+      const cleaned = part.replace(/^\s*type\s+/, '').trim();
+      if (!cleaned) continue;
+      const asParts = cleaned.split(/\s+as\s+/);
+      const exported = (asParts[1] || asParts[0]).trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(exported) && exported !== 'default') add(exported);
     }
   }
   return names;

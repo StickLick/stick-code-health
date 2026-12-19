@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runCheckFiles } from '../core/runner.mjs';
+import { DEFAULT_IGNORE_DIRS } from '../core/providers/js-ts/tools.mjs';
 
 const MAX_LINES = 500;
 const MAX_NOTICES = 8;
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
-const SKIP_SEGMENTS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'out', 'android', 'ios', 'dist-bundles']);
 
 function readStdin() {
   try {
@@ -90,7 +90,7 @@ function resolveExistingFiles(rawPaths, baseDir) {
     const abs = path.isAbsolute(raw) || !baseDir ? path.resolve(raw) : path.resolve(baseDir, raw);
     if (seen.has(abs)) continue;
     seen.add(abs);
-    if (abs.split(/[\\/]/).some((seg) => SKIP_SEGMENTS.has(seg))) continue;
+    if (abs.split(/[\\/]/).some((seg) => DEFAULT_IGNORE_DIRS.has(seg))) continue;
     try {
       if (fs.statSync(abs).isFile()) out.push(abs);
     } catch {
@@ -180,7 +180,9 @@ function handleAntigravity(payload) {
         existing = [];
       }
     }
-    fs.writeFileSync(pendingPath, JSON.stringify(prioritizeNotices([...existing, ...notices])), 'utf8');
+    const tmpPath = `${pendingPath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(prioritizeNotices([...existing, ...notices])), 'utf8');
+    fs.renameSync(tmpPath, pendingPath);
     return {};
   }
   if (ev === 'PreInvocation') {

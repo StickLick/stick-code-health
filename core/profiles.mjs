@@ -71,23 +71,47 @@ function normalizeRelativeDir(projectDir, rawEntry) {
   return isExistingDir(resolved) ? norm : null;
 }
 
-function extractTsconfigIncludeDirs(projectDir) {
-  const tsconfig = readJsoncSafe(path.join(projectDir, 'tsconfig.json'));
-  if (!tsconfig || !Array.isArray(tsconfig.include)) return [];
-  const dirs = [];
-  for (const raw of tsconfig.include) {
-    if (typeof raw !== 'string') continue;
-    let norm = raw.trim().replace(/\\/g, '/');
-    while (norm.startsWith('./')) norm = norm.slice(2);
-    norm = norm.replace(/\/+$/, '');
-    if (!norm || norm === '.' || norm.startsWith('..') || path.isAbsolute(norm) || norm.endsWith('.d.ts')) continue;
-    const segments = norm.split('/');
-    const globIdx = segments.findIndex((seg) => /[*?[\]{}]/.test(seg));
-    const base = globIdx === -1 ? segments : segments.slice(0, globIdx);
-    if (base.length === 0 || base.some((seg) => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || TSCONFIG_IGNORED_DIRS.has(seg))) continue;
-    const candidate = base.join('/');
-    if (isExistingDir(path.join(projectDir, candidate))) dirs.push(candidate);
+function collectIncludeFromConfig(projectDir, cfgPath, dirs, visited) {
+  const resolved = path.resolve(cfgPath);
+  if (visited.has(resolved) || visited.size > 10) return;
+  visited.add(resolved);
+  const tsconfig = readJsoncSafe(resolved);
+  if (!tsconfig || typeof tsconfig !== 'object') return;
+  const baseDir = path.dirname(resolved);
+  if (Array.isArray(tsconfig.include)) {
+    for (const raw of tsconfig.include) {
+      if (typeof raw !== 'string') continue;
+      let norm = raw.trim().replace(/\\/g, '/');
+      while (norm.startsWith('./')) norm = norm.slice(2);
+      norm = norm.replace(/\/+$/, '');
+      if (!norm || norm === '.' || norm.startsWith('..') || path.isAbsolute(norm) || norm.endsWith('.d.ts')) continue;
+      const segments = norm.split('/');
+      const globIdx = segments.findIndex((seg) => /[*?[\]{}]/.test(seg));
+      const base = globIdx === -1 ? segments : segments.slice(0, globIdx);
+      if (base.length === 0 || base.some((seg) => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || TSCONFIG_IGNORED_DIRS.has(seg))) continue;
+      const absCandidate = path.resolve(baseDir, base.join('/'));
+      const rel = path.relative(projectDir, absCandidate).replace(/\\/g, '/');
+      if (rel && rel !== '.' && !rel.startsWith('..') && !path.isAbsolute(rel) && isExistingDir(absCandidate)) dirs.push(rel);
+    }
   }
+  if (Array.isArray(tsconfig.references)) {
+    for (const ref of tsconfig.references) {
+      if (!ref || typeof ref.path !== 'string') continue;
+      const refTarget = path.resolve(baseDir, ref.path);
+      const refFile = isExistingDir(refTarget) ? path.join(refTarget, 'tsconfig.json') : refTarget;
+      collectIncludeFromConfig(projectDir, refFile, dirs, visited);
+    }
+  }
+  if (typeof tsconfig.extends === 'string' && tsconfig.extends.startsWith('.')) {
+    const extTarget = path.resolve(baseDir, tsconfig.extends);
+    const extFile = fs.existsSync(extTarget) && !isExistingDir(extTarget) ? extTarget : `${extTarget}.json`;
+    collectIncludeFromConfig(projectDir, extFile, dirs, visited);
+  }
+}
+
+function extractTsconfigIncludeDirs(projectDir) {
+  const dirs = [];
+  collectIncludeFromConfig(projectDir, path.join(projectDir, 'tsconfig.json'), dirs, new Set());
   return dirs;
 }
 
