@@ -112,6 +112,32 @@ test('adapter antigravity: PostToolUse queues notices, PreInvocation flushes onc
       artifactDirectoryPath: artifactDir,
     });
     assert.deepEqual(JSON.parse(distPre.stdout), {});
+
+    // Priority check: [secret] must survive MAX_NOTICES truncation even after many noisy files
+    const noisyFiles = {};
+    const noisyEdits = [];
+    for (let i = 0; i < 10; i++) {
+      const rel = `src/big${i}.js`;
+      noisyFiles[rel] = `export const v${i} = ${i};\n`.repeat(510);
+      noisyEdits.push({ path: path.join(proj, rel) });
+    }
+    noisyFiles['src/late-secret.js'] = `export const leaked = '${FAKE_GH_TOKEN}';\n`;
+    noisyEdits.push({ path: path.join(proj, 'src/late-secret.js') });
+    writeFiles(proj, noisyFiles);
+    runAdapter('antigravity', {
+      hookEventName: 'PostToolUse',
+      conversationId: 'conv-prio',
+      artifactDirectoryPath: artifactDir,
+      toolCall: { name: 'mcp_agy-fast_fast_apply_edits', args: { edits: noisyEdits } },
+    });
+    const prioPre = JSON.parse(runAdapter('antigravity', {
+      hookEventName: 'PreInvocation',
+      conversationId: 'conv-prio',
+      artifactDirectoryPath: artifactDir,
+    }).stdout);
+    const prioLines = prioPre.injectSteps[0].systemMessage.systemMessage.split('\n').filter((l) => l.startsWith('- '));
+    assert.equal(prioLines.length, 8);
+    assert.match(prioLines[0], /^- \[secret\]/);
   });
 });
 

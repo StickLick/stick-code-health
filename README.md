@@ -6,7 +6,7 @@
 
 Autonomous, **zero-project-pollution**, ultra-low-context **active + passive** code health, architecture, reuse, and security toolkit for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**, and **Universal / Codex / Windsurf / Cline / Git pre-commit**).
 
-Runs deterministic static analysis (`oxlint`, `dependency-cruiser`, `knip`, `jscpd`, TypeScript, plus built-in security & leak heuristics) from its own central installation — no config sprawl required in target repositories.
+Runs deterministic static analysis (`oxlint`, `dependency-cruiser`, `knip`, `jscpd`, TypeScript, plus built-in security & leak heuristics) from its own central installation — zero `package.json` or linter-config pollution in target repositories (per-project harness installers only write their thin integration files under `.cursor/`, `.claude/`, or `.agents/`).
 
 ---
 

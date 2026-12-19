@@ -100,6 +100,20 @@ function resolveExistingFiles(rawPaths, baseDir) {
   return out;
 }
 
+function noticePriority(line) {
+  if (line.startsWith('[secret]')) return 0;
+  if (line.startsWith('[security]')) return 1;
+  if (line.startsWith('[error]')) return 2;
+  if (line.startsWith('[size]')) return 3;
+  return 4;
+}
+
+function prioritizeNotices(items) {
+  return [...new Set(items)]
+    .sort((a, b) => noticePriority(a) - noticePriority(b))
+    .slice(0, MAX_NOTICES);
+}
+
 function collectNotices(files, baseDir) {
   if (files.length === 0) return [];
   const groups = new Map();
@@ -121,7 +135,7 @@ function collectNotices(files, baseDir) {
       }
     }
   }
-  return [...new Set(list)].slice(0, MAX_NOTICES);
+  return prioritizeNotices(list);
 }
 
 function formatMessage(notices) {
@@ -166,7 +180,7 @@ function handleAntigravity(payload) {
         existing = [];
       }
     }
-    fs.writeFileSync(pendingPath, JSON.stringify([...new Set([...existing, ...notices])].slice(0, MAX_NOTICES)), 'utf8');
+    fs.writeFileSync(pendingPath, JSON.stringify(prioritizeNotices([...existing, ...notices])), 'utf8');
     return {};
   }
   if (ev === 'PreInvocation') {
