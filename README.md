@@ -1,6 +1,7 @@
 # stick-code-health
 
 [![CI](https://github.com/StickLick/stick-code-health/actions/workflows/ci.yml/badge.svg)](https://github.com/StickLick/stick-code-health/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/stick-code-health.svg)](https://www.npmjs.com/package/stick-code-health)
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -45,7 +46,13 @@ Full untruncated reports and symbol catalogs are written to disk via `--out` / `
 
 ## Quick Start & Installation
 
-Requires **Node.js ≥ 20**. Clone once and install dependencies in the tool directory:
+Requires **Node.js ≥ 20**. Run instantly via `npx` (zero install):
+
+```bash
+npx stick-code-health audit .
+```
+
+Or clone once to wire up passive edit hooks across your AI harnesses:
 
 ```bash
 git clone https://github.com/StickLick/stick-code-health.git
