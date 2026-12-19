@@ -13,9 +13,14 @@ function fmtToolStatus(val, tool) {
   return String(val);
 }
 
+function cleanCell(text, maxLen = 120) {
+  const flat = String(text || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  return flat.length > maxLen ? `${flat.slice(0, maxLen - 3)}...` : flat;
+}
+
 function fmtToolDetail(tool, normalText) {
-  if (tool && tool.parseError) return tool.error || 'parse error';
-  if (tool && tool.skipped) return tool.reason || 'skipped';
+  if (tool && tool.parseError) return cleanCell(tool.error || 'parse error');
+  if (tool && tool.skipped) return cleanCell(tool.reason || 'skipped');
   if (tool && tool.available === false) return 'not installed';
   return normalText;
 }
@@ -70,7 +75,7 @@ export function formatCompactMarkdown(report) {
   lines.push(`| Oxlint | ${fmtToolStatus(m.oxlintErrors, tools.oxlint)} | ${fmtToolDetail(tools.oxlint, `${m.oxlintErrors} err / ${m.oxlintWarns} warn`)} |`);
   lines.push(`| Architecture | ${fmtToolStatus(m.depcruiseErrors, tools.depcruise)} | ${fmtToolDetail(tools.depcruise, `${m.depcruiseErrors} err / ${m.cycles} cycles / ${m.orphans} orphans`)} |`);
   lines.push(`| Dead Code | ${fmtToolStatus(m.unusedFiles, tools.knip)} | ${fmtToolDetail(tools.knip, `${m.unusedFiles} files / ${m.unusedExports} exports / ${m.unusedDeps} deps`)} |`);
-  lines.push(`| Duplicates | ${tools.jscpd && (tools.jscpd.available === false || tools.jscpd.parseError) ? fmtToolStatus(null, tools.jscpd) : `${m.dupPercent}%`} | ${fmtToolDetail(tools.jscpd, `${m.dupClones} clones (${m.dupLines} lines)`)} |`);
+  lines.push(`| Duplicates | ${tools.jscpd && (tools.jscpd.available === false || tools.jscpd.parseError || tools.jscpd.skipped) ? fmtToolStatus(null, tools.jscpd) : `${m.dupPercent}%`} | ${fmtToolDetail(tools.jscpd, `${m.dupClones} clones (${m.dupLines} lines)`)} |`);
   lines.push(`| Security | ${m.criticalSecrets + m.trackedEnv + m.securitySinks} | ${m.criticalSecrets} secrets / ${m.trackedEnv} .env / ${m.securitySinks} sinks |`);
   lines.push(`| Prod CVEs | ${sec.depAudit && sec.depAudit.skipped ? 'skipped' : m.auditCritical + m.auditHigh} | ${sec.depAudit && sec.depAudit.skipped ? `skipped (${sec.depAudit.reason})` : `${m.auditCritical} critical / ${m.auditHigh} high`} |`);
   lines.push(`| Complexity | ${m.godFiles + m.godFunctions + m.deepNesting} | ${m.godFiles} god-files / ${m.godFunctions} god-fns / ${m.deepNesting} deep / ${m.leaks} leaks |`);

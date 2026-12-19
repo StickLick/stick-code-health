@@ -160,6 +160,9 @@ export function runTsc(projectDir, toolRoot, opts = {}) {
 }
 
 export function runDepcruise(projectDir, toolRoot, roots, opts = {}) {
+  if (!Array.isArray(roots) || roots.length === 0) {
+    return { available: true, skipped: true, parseError: false, errors: 0, warnings: 0, cycles: 0, orphans: 0, samples: [] };
+  }
   const bin = findBin(projectDir, toolRoot, 'depcruise');
   if (!bin) return { available: false, parseError: false, errors: 0, warnings: 0, cycles: 0, orphans: 0, samples: [] };
   const cfg = resolveConfig(
@@ -253,6 +256,9 @@ export function runKnip(projectDir, toolRoot, opts = {}) {
 
 export function runJscpd(projectDir, toolRoot, roots, opts = {}) {
   const empty = { percent: 0, clones: 0, duplicatedLines: 0, samples: [] };
+  if (!Array.isArray(roots) || roots.length === 0) {
+    return { available: true, skipped: true, parseError: false, ...empty };
+  }
   const bin = findBin(projectDir, toolRoot, 'jscpd');
   if (!bin) return { available: false, parseError: false, ...empty };
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sch-jscpd-'));

@@ -298,3 +298,55 @@ test('init scaffolds configs without overwriting unless --force is passed', () =
     assert.notEqual(fs.readFileSync(path.join(proj, 'knip.json'), 'utf8'), custom);
   });
 });
+
+test('tsconfig.json include discovery, --extra-dirs, and --roots control scanned roots', () => {
+  withEnvTemp((root, cacheDir) => {
+    const proj = path.join(root, 'ts-proj');
+    const tsconfigJsonc = [
+      '{',
+      '  // JSONC comments + trailing comma + glob tails',
+      '  "compilerOptions": { "strict": true, },',
+      '  "include": [',
+      '    "src",',
+      '    "custom-app/web-src/**/*",',
+      '    "src/env.d.ts",',
+      '    "public/assets",',
+      '  ],',
+      '}',
+    ].join('\n');
+    writeFiles(proj, {
+      'package.json': JSON.stringify({ name: 'ts-multi-root', version: '1.0.0', type: 'module' }, null, 2),
+      'tsconfig.json': tsconfigJsonc,
+      'src/math.ts': 'export function add(a: number, b: number) {\n  return a + b;\n}\n',
+      'src/env.d.ts': 'declare const __DEV__: boolean;\n',
+      'custom-app/web-src/panel.ts': `export function renderPanel(el: HTMLElement, html: string) {\n  el.${INNER_HTML} = html;\n}\n`,
+      'public/assets/ignored.js': `export function ignored(el, v) {\n  el.${INNER_HTML} = v;\n}\n`,
+      'custom-extra/widget.js': `export function extraSink(el, v) {\n  el.${INNER_HTML} = v;\n}\n`,
+      'custom-only/clean.js': 'export function cleanOnly(x) {\n  return x * 2;\n}\n',
+    });
+
+    // a) tsconfig.json include auto-scans both src and custom-app/web-src (skips public & .d.ts)
+    const autoRes = runCli(['audit', proj, '--offline', '--json', '--no-save'], { cacheDir });
+    assert.equal(autoRes.status, 0, autoRes.stderr);
+    const autoReport = JSON.parse(autoRes.stdout);
+    assert.deepEqual(autoReport.roots, ['src', 'custom-app/web-src']);
+    assert.equal(autoReport.metrics.securitySinks, 1);
+    assert.equal(autoReport.providers[0].security.sinks[0].file, 'custom-app/web-src/panel.ts');
+
+    // b) --extra-dirs appends a folder not in tsconfig.json
+    const extraRes = runCli(['audit', proj, '--offline', '--json', '--no-save', '--extra-dirs', 'custom-extra'], { cacheDir });
+    assert.equal(extraRes.status, 0, extraRes.stderr);
+    const extraReport = JSON.parse(extraRes.stdout);
+    assert.deepEqual(extraReport.roots, ['src', 'custom-app/web-src', 'custom-extra']);
+    assert.equal(extraReport.metrics.securitySinks, 2);
+    assert.ok(extraReport.providers[0].security.sinks.some((s) => s.file === 'custom-extra/widget.js'));
+
+    // c) --roots restricts scanning strictly to custom-only
+    const onlyRes = runCli(['audit', proj, '--offline', '--json', '--no-save', '--roots=custom-only'], { cacheDir });
+    assert.equal(onlyRes.status, 0, onlyRes.stderr);
+    const onlyReport = JSON.parse(onlyRes.stdout);
+    assert.deepEqual(onlyReport.roots, ['custom-only']);
+    assert.equal(onlyReport.metrics.files, 1);
+    assert.equal(onlyReport.metrics.securitySinks, 0);
+  });
+});

@@ -97,7 +97,7 @@ export const jsTsProvider = {
   },
 
   collectFiles(projectDir, opts = {}) {
-    const roots = Array.isArray(opts.roots) && opts.roots.length > 0 ? opts.roots : ['.'];
+    const roots = Array.isArray(opts.roots) ? opts.roots : ['.'];
     const files = [];
     const seen = new Set();
     for (const root of roots) {
@@ -186,17 +186,32 @@ export const jsTsProvider = {
   },
 
   crossAudit(dirs, ctx) {
-    const { toolRoot, semanticRoots, opts = {} } = ctx;
+    const { toolRoot, semanticRoots, dirRoots, opts = {} } = ctx;
     const combinedFiles = [];
     const seen = new Set();
     const absDirs = dirs.map((d) => path.resolve(d));
-    for (const dir of absDirs) {
-      if (!fs.existsSync(dir)) continue;
-      const prefix = path.basename(dir);
-      walkDir(dir, dir, combinedFiles, seen, prefix);
+    const jscpdTargets = [];
+    if (Array.isArray(dirRoots) && dirRoots.length > 0) {
+      for (const entry of dirRoots) {
+        if (!fs.existsSync(entry.dir)) continue;
+        const prefix = path.basename(entry.dir);
+        for (const root of entry.roots) {
+          const target = path.join(entry.dir, root);
+          if (!fs.existsSync(target)) continue;
+          jscpdTargets.push(target);
+          walkDir(target, entry.dir, combinedFiles, seen, prefix);
+        }
+      }
+    } else {
+      for (const dir of absDirs) {
+        if (!fs.existsSync(dir)) continue;
+        const prefix = path.basename(dir);
+        jscpdTargets.push(dir);
+        walkDir(dir, dir, combinedFiles, seen, prefix);
+      }
     }
     const reuse = analyzeReuse(combinedFiles, semanticRoots);
-    const jscpd = runJscpd(process.cwd(), toolRoot, absDirs, opts);
+    const jscpd = runJscpd(process.cwd(), toolRoot, jscpdTargets, opts);
     return {
       id: this.id,
       dirs: absDirs,

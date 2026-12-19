@@ -159,10 +159,15 @@ function runDiffAudit(projectDir, profileInfo, opts) {
 
 function runCrossAudit(dirs, opts) {
   const targetDirs = dirs && dirs.length > 0 ? dirs : [opts.projectDir || process.cwd()];
-  const profileInfo = detectProfile(path.resolve(targetDirs[0]), opts.profile || 'auto');
+  const rootOpts = { roots: opts.roots, extraDirs: opts.extraDirs };
+  const profileInfo = detectProfile(path.resolve(targetDirs[0]), opts.profile || 'auto', rootOpts);
+  const hasRootFilter = Boolean((opts.roots && opts.roots.length > 0) || (opts.extraDirs && opts.extraDirs.length > 0));
+  const dirRoots = hasRootFilter
+    ? targetDirs.map((d) => ({ dir: path.resolve(d), roots: detectProfile(path.resolve(d), opts.profile || 'auto', rootOpts).roots }))
+    : null;
   const provider = listProviders().find((p) => typeof p.crossAudit === 'function');
   const res = provider
-    ? provider.crossAudit(targetDirs, { toolRoot: TOOL_ROOT, semanticRoots: profileInfo.semanticRoots, opts })
+    ? provider.crossAudit(targetDirs, { toolRoot: TOOL_ROOT, semanticRoots: profileInfo.semanticRoots, dirRoots, opts })
     : { dirs: targetDirs.map((d) => path.resolve(d)), files: 0, jscpd: {}, reuse: { exportCount: 0, catalog: [], clusters: [], duplicateExports: [] } };
   const report = { mode: 'cross', ...res };
   if (opts.catalogOut) {
@@ -176,7 +181,7 @@ function runCrossAudit(dirs, opts) {
 export function runAudit(opts = {}) {
   if (opts.cross) return runCrossAudit(opts.dirs || [], opts);
   const projectDir = path.resolve(opts.projectDir || opts.dir || process.cwd());
-  const profileInfo = detectProfile(projectDir, opts.profile || 'auto');
+  const profileInfo = detectProfile(projectDir, opts.profile || 'auto', { roots: opts.roots, extraDirs: opts.extraDirs });
   if (opts.checkCache) return runCheckCache(projectDir, profileInfo, opts);
   if (opts.diff) return runDiffAudit(projectDir, profileInfo, opts);
 

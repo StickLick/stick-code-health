@@ -33,6 +33,7 @@ node "<toolDir>/bin/cli.mjs" audit "<projectDir>" --out <file.md> --fail-on-regr
 - Use `--cross <d1> <d2>` to detect cross-project duplication across sibling repos.
 - Use `--fail-on-regression`, `--fail-on-secrets`, and `--min-score <n>` to gate CI or final verification.
 - Use `--out <file.md>` (and optional `--catalog-out` / `--report-path`) to write reports to disk instead of flooding context.
+- Source roots auto-discover `tsconfig.json` `include` dirs; use `--extra-dirs <csv>` to append folders or `--roots <csv>` to restrict scope.
 
 ## 2. Hard Gate 0: Git Safety Checkpoint
 
@@ -57,4 +58,5 @@ Before reporting completion:
 1. Re-run the full audit and report **Before -> After** metrics plus the **Health Score delta**.
 2. Run project verification (`typecheck`, tests, and production `build` as agreed in pre-flight).
 3. If UI, layout, or rendering code changed, run a real runtime/visual smoke check and report exact evidence.
-4. Keep the final summary concise: key fixes, verified commands, residual risks/deferrals, and rollback tag (`pre-code-health-refactor`).
+4. Check `git status --short` and remove any temporary scratch scripts created during refactoring before finishing.
+5. Keep the final summary concise: key fixes, verified commands, residual risks/deferrals, and rollback tag (`pre-code-health-refactor`).

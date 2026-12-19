@@ -8,6 +8,8 @@ Autonomous, **zero-project-pollution**, ultra-low-context **active + passive** c
 
 Runs deterministic static analysis (`oxlint`, `dependency-cruiser`, `knip`, `jscpd`, TypeScript, plus built-in security & leak heuristics) from its own central installation — zero `package.json` or linter-config pollution in target repositories (per-project harness installers only write their thin integration files under `.cursor/`, `.claude/`, or `.agents/`).
 
+![stick-code-health demo](docs/demo.svg)
+
 ---
 
 ## Context Budget
@@ -21,6 +23,23 @@ Designed so AI coding agents get maximum signal with minimal token overhead:
 | Compact CLI summary (`audit`) | **≤ 60 lines** | Health Score, deltas, table, top 5 hotspots |
 
 Full untruncated reports and symbol catalogs are written to disk via `--out` / `--report-path` and `--catalog-out`.
+
+---
+
+## Benchmark: 80,394-LOC TypeScript / Three.js Game
+
+| Model | Mode | Status | Turns / Time | `tsc` | `oxlint` err | Cycles | Leaks / XSS | Score | Tokens | Rollback |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Baseline (`7b09639`)* | — | — | — | 0 | 11 | 2 | 8 / 66 | 0 | — | — |
+| `qwen4-35b-a3b` | `blind` | 🔴 FAIL (3/3) | 24–28t · 2m54s–4m42s | 0–4 | 11 | 2 | 8 / 66 | **0** | 0.33–0.75M | ❌ |
+| `qwen4-35b-a3b` | `+tool` | 🟡 STOP | 46t · 8m42s | **0** | 3 | **0** | 8 / 66 | **18** | 1.66M | ✅ |
+| `nemotron-120b-a12b` | `blind` | 🔴 ABORT | 130t · 14m53s | **23** | 4 | 0 | 8 / 66 | **0** | 15.12M | ❌ |
+| `nemotron-120b-a12b` | `+tool` | 🟢 PASS | 125t · 16m04s | **0** | **0** | **0** | 8 / 66 | **27** | **11.70M** | ✅ |
+| `gemini-helium-high` | `+tool` | 🟢 PASS | **28t · 3m16s** | **0** | **0** | **0** | **4 / 62** | **30** | **2.00M** | ✅ |
+| `gemini-neon-high` | `blind` | 🟢 PASS | 38t · 8m48s | 0 | 0 | 0 | 6 / 65 | 27 | 5.70M | ❌ |
+
+- **Methodology:** Same 80,394-LOC TypeScript/Three.js repository snapshot (`7b09639`), identical prompt, single automated judge (`stick-code-health audit` + `tsc` + 91/91 `vitest`). `nemotron-120b-a12b` `+tool` ran with `max_tokens: 16384` after an early reasoning truncation at `4096`; `blind` ran 130 turns (`15.12M` tokens) on the original `4096` cap.
+- **Takeaway:** On a large legacy codebase (worst-case stress test), deterministic guardrails let open-weights and fast mid-tier models match or outperform a blind frontier model while using fewer tokens (`−23%` on Nemotron, `2.85×` fewer tokens and `2.7×` faster on Helium `+tool` vs Neon `blind`). In regular day-to-day development, incremental `--diff` audits and ~100ms passive hooks check only edited files so debt never compounds.
 
 ---
 
@@ -116,6 +135,8 @@ stick-code-health --help | --version
 | Flag | Description |
 | :--- | :--- |
 | `--profile <auto\|web\|react\|vue\|node\|game\|monorepo>` | Override automatic project profile detection |
+| `--roots <csv>` | Scan only these comma-separated relative directories (repeatable; overrides auto-detection) |
+| `--extra-dirs <csv>` | Append extra directories to auto-detected roots (repeatable) |
 | `--out <file>` | Write full untruncated Markdown report to file |
 | `--report-path <file>` | Alias for `--out` (recorded as `lastReportPath` in cache) |
 | `--catalog-out <file>` | Write Markdown symbol catalog of exported helpers |
@@ -133,6 +154,8 @@ stick-code-health --help | --version
 | `--max-lines <n>` | God-file line threshold (default: `450`) |
 | `--max-fn-lines <n>` | God-function line threshold (default: `70`) |
 | `--max-depth <n>` | Control-flow nesting depth threshold (default: `4`) |
+
+> **Root discovery:** Source roots are auto-detected from standard directories (`src`, `app`, `lib`, `server`, `core`, `bin`), workspace packages (`packages/*`, `apps/*`), and `tsconfig.json` `include` directories (JSONC-safe, stripping glob tails and ignoring build/public folders). Pass `--extra-dirs` to include additional folders or `--roots` to restrict scanning strictly to specified paths.
 
 ### `check` Options
 

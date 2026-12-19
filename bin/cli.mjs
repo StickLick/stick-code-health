@@ -17,6 +17,8 @@ Usage:
 
 Audit options:
   --profile <auto|web|react|vue|node|game|monorepo>
+  --roots <csv>         Scan only these comma-separated dirs (repeatable)
+  --extra-dirs <csv>    Append extra dirs to auto-detected roots (repeatable)
   --out <file>          Write full untruncated Markdown report to file
   --report-path <file>  Alias for --out (saved as lastReportPath in cache)
   --catalog-out <file>  Write Markdown symbol catalog of exported helpers
@@ -68,6 +70,13 @@ function takeValue(args, idx, flag, inlineVal) {
   return { value: args[idx + 1], consumed: 1 };
 }
 
+function appendCsvList(target, raw) {
+  const items = String(raw || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!target) return items;
+  target.push(...items);
+  return target;
+}
+
 function parseAuditArgs(args) {
   const opts = {};
   const positional = [];
@@ -76,6 +85,8 @@ function parseAuditArgs(args) {
     if (!raw.startsWith('-')) { positional.push(raw); continue; }
     const [flag, inlineVal] = splitFlag(raw);
     if (flag === '--profile') { const v = takeValue(args, i, flag, inlineVal); opts.profile = v.value; i += v.consumed; }
+    else if (flag === '--roots') { const v = takeValue(args, i, flag, inlineVal); opts.roots = appendCsvList(opts.roots, v.value); i += v.consumed; }
+    else if (flag === '--extra-dirs') { const v = takeValue(args, i, flag, inlineVal); opts.extraDirs = appendCsvList(opts.extraDirs, v.value); i += v.consumed; }
     else if (flag === '--out') { const v = takeValue(args, i, flag, inlineVal); opts.out = v.value; i += v.consumed; }
     else if (flag === '--report-path') { const v = takeValue(args, i, flag, inlineVal); opts.reportPath = v.value; i += v.consumed; }
     else if (flag === '--catalog-out') { const v = takeValue(args, i, flag, inlineVal); opts.catalogOut = v.value; i += v.consumed; }
