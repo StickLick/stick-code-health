@@ -9,6 +9,26 @@
     "type": "git",
     "url": "https://github.com/StickLick/stick-code-health.git"
   },
+  "homepage": "https://github.com/StickLick/stick-code-health#readme",
+  "bugs": {
+    "url": "https://github.com/StickLick/stick-code-health/issues"
+  },
+  "files": [
+    "bin/",
+    "core/",
+    "hooks/",
+    "presets/",
+    "scripts/",
+    "skills/",
+    "rules/",
+    "adapters/",
+    ".claude-plugin/",
+    "plugin.json",
+    "hooks.json",
+    "docs/demo.svg",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=20.0.0"
   },
