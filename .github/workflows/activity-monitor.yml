@@ -1,0 +1,40 @@
+name: Activity Monitor
+
+on:
+  schedule:
+    - cron: '0 6 * * *' # 09:00 Europe/Moscow daily
+  workflow_dispatch:
+    inputs:
+      force_notify:
+        description: 'Post update even if no changes'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+concurrency:
+  group: activity-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run activity monitor
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FORCE_NOTIFY: ${{ inputs.force_notify || 'false' }}
+        run: node .github/scripts/activity-monitor.mjs
