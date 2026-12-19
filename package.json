@@ -20,7 +20,7 @@
     "check": "node ./bin/cli.mjs check",
     "install:harness": "node ./scripts/install.mjs",
     "build:dist": "node ./scripts/build-dist.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test",
     "self-check": "node ./bin/cli.mjs audit . --no-save --offline"
   },
   "dependencies": {
