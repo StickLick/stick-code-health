@@ -181,5 +181,21 @@ test('v1.0.5: solution-style tsconfig discovery, CLI numeric flag validation, an
     const hooksCfg = JSON.parse(fs.readFileSync(path.join(proj, '.cursor', 'hooks.json'), 'utf8'));
     assert.ok(hooksCfg.hooks.afterFileEdit[0].command.includes(stagedHome.replace(/\\/g, '/')));
     assert.ok(fs.existsSync(path.join(stagedHome, 'hooks', 'adapter.mjs')));
+
+    // Regression: projects residing under /tmp/ or /build/ parent directories must NOT be skipped by adapter.mjs
+    const tmpParentProj = path.join(root, 'tmp', 'demo-proj');
+    const badFile = path.join(tmpParentProj, 'src', 'bad.js');
+    fs.mkdirSync(path.dirname(badFile), { recursive: true });
+    fs.writeFileSync(path.join(tmpParentProj, 'package.json'), JSON.stringify({ name: 'tmp-demo', type: 'module' }));
+    fs.writeFileSync(badFile, `export function f(el, x) { el.${INNER_HTML} = x; }\n`);
+    const adapterPath = path.join(TOOL_ROOT, 'hooks', 'adapter.mjs');
+    const hookRes = spawnSync(process.execPath, [adapterPath, '--harness', 'claude-code'], {
+      input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: badFile }, cwd: tmpParentProj }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(hookRes.status, 0, hookRes.stderr);
+    const hookOut = JSON.parse(hookRes.stdout);
+    assert.match(hookOut.hookSpecificOutput?.additionalContext || '', /HTML injection/);
   });
 });

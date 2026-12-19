@@ -90,7 +90,6 @@ function resolveExistingFiles(rawPaths, baseDir) {
     const abs = path.isAbsolute(raw) || !baseDir ? path.resolve(raw) : path.resolve(baseDir, raw);
     if (seen.has(abs)) continue;
     seen.add(abs);
-    if (abs.split(/[\\/]/).some((seg) => DEFAULT_IGNORE_DIRS.has(seg))) continue;
     try {
       if (fs.statSync(abs).isFile()) out.push(abs);
     } catch {
@@ -119,6 +118,8 @@ function collectNotices(files, baseDir) {
   const groups = new Map();
   for (const file of files) {
     const projectDir = findProjectDir(file, baseDir);
+    const rel = path.relative(projectDir, file).replace(/\\/g, '/');
+    if (rel.split('/').some((seg) => DEFAULT_IGNORE_DIRS.has(seg))) continue;
     if (!groups.has(projectDir)) groups.set(projectDir, []);
     groups.get(projectDir).push(file);
   }
