@@ -1,12 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "ignore": [
+    ".*/**",
+    "**/.*/**",
     "dist/**",
     "build/**",
     "coverage/**",
+    "out/**",
     "android/**",
     "ios/**",
     "dist-bundles/**",
+    "**/*.min.{js,mjs,cjs}",
+    "**/*.bundle.{js,mjs,cjs}",
     "**/*.d.ts"
   ],
   "ignoreDependencies": [

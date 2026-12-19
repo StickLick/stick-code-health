@@ -33,13 +33,13 @@ function collectTopHotspots(report, limit = 5) {
   const tools = p.tools || {};
   const reuse = p.reuse || {};
 
-  for (const s of sec.secrets || []) items.push(`[secret] \`${s.file}:${s.line}\` — ${s.rule} (${s.masked})`);
-  for (const envFile of sec.trackedEnv || []) items.push(`[secret] \`${envFile}\` — tracked .env file in git`);
+  for (const s of sec.secrets || []) items.push(`[secret] \`${s.file}:${s.line}\` - ${s.rule} (${s.masked})`);
+  for (const envFile of sec.trackedEnv || []) items.push(`[secret] \`${envFile}\` - tracked .env file in git`);
   for (const c of (tools.depcruise && tools.depcruise.samples) || []) items.push(`[arch] \`${c.from}\` -> \`${c.to}\` (${c.rule})`);
-  for (const sink of sec.sinks || []) items.push(`[security] \`${sink.file}:${sink.line}\` — ${sink.rule}`);
-  for (const leak of heur.leaks || []) items.push(`[leak] \`${leak.file}\` — ${leak.kind} (${leak.alloc} alloc / ${leak.clean} cleanup)`);
-  for (const gf of heur.godFiles || []) items.push(`[size] \`${gf.file}\` — ${gf.lines} lines`);
-  for (const fn of heur.godFunctions || []) items.push(`[fn] \`${fn.file}:${fn.line}\` — \`${fn.name}\` (${fn.lines} lines, depth ${fn.maxDepth})`);
+  for (const sink of sec.sinks || []) items.push(`[security] \`${sink.file}:${sink.line}\` - ${sink.rule}`);
+  for (const leak of heur.leaks || []) items.push(`[leak] \`${leak.file}\` - ${leak.kind} (${leak.alloc} alloc / ${leak.clean} cleanup)`);
+  for (const gf of heur.godFiles || []) items.push(`[size] \`${gf.file}\` - ${gf.lines} lines`);
+  for (const fn of heur.godFunctions || []) items.push(`[fn] \`${fn.file}:${fn.line}\` - \`${fn.name}\` (${fn.lines} lines, depth ${fn.maxDepth})`);
   for (const cl of (reuse.clusters || []).slice(0, 2)) items.push(`[reuse] semantic cluster \`${cl.root}\` across ${cl.files.length} files`);
   return limit > 0 ? items.slice(0, limit) : items;
 }
@@ -52,7 +52,7 @@ export function formatCompactMarkdown(report) {
   const sec = p.security || {};
   const lines = [];
 
-  lines.push(`# Code Health — ${report.packageName} (${report.profile})`);
+  lines.push(`# Code Health - ${report.packageName} (${report.profile})`);
   lines.push(`- **Score:** ${m.score}/100 (**${m.grade}**)${fmtDelta(d.score, false)} | **Files:** ${m.files} | **LOC:** ${m.loc} | **Roots:** ${report.roots.join(', ')}`);
 
   if (report.previousTimestamp && Object.keys(d).length > 0) {
@@ -61,7 +61,8 @@ export function formatCompactMarkdown(report) {
     if (d.tscErrors) bits.push(`tscErr${fmtDelta(d.tscErrors)}`);
     if (d.cycles) bits.push(`cycles${fmtDelta(d.cycles)}`);
     if (d.criticalSecrets) bits.push(`secrets${fmtDelta(d.criticalSecrets)}`);
-    if (d.godFiles) bits.push(`godFiles${fmtDelta(d.godFiles)}`);
+    if (d.godFileExcessLoc) bits.push(`godExcessLoc${fmtDelta(d.godFileExcessLoc)}`);
+    else if (d.godFiles) bits.push(`godFiles${fmtDelta(d.godFiles)}`);
     if (d.leaks) bits.push(`leaks${fmtDelta(d.leaks)}`);
     if (bits.length > 0) lines.push(`- **Delta:** ${bits.join(' | ')}`);
   } else if (report.previousTimestamp) {
@@ -78,7 +79,8 @@ export function formatCompactMarkdown(report) {
   lines.push(`| Duplicates | ${tools.jscpd && (tools.jscpd.available === false || tools.jscpd.parseError || tools.jscpd.skipped) ? fmtToolStatus(null, tools.jscpd) : `${m.dupPercent}%`} | ${fmtToolDetail(tools.jscpd, `${m.dupClones} clones (${m.dupLines} lines)`)} |`);
   lines.push(`| Security | ${m.criticalSecrets + m.trackedEnv + m.securitySinks} | ${m.criticalSecrets} secrets / ${m.trackedEnv} .env / ${m.securitySinks} sinks |`);
   lines.push(`| Prod CVEs | ${sec.depAudit && sec.depAudit.skipped ? 'skipped' : m.auditCritical + m.auditHigh} | ${sec.depAudit && sec.depAudit.skipped ? `skipped (${sec.depAudit.reason})` : `${m.auditCritical} critical / ${m.auditHigh} high`} |`);
-  lines.push(`| Complexity | ${m.godFiles + m.godFunctions + m.deepNesting} | ${m.godFiles} god-files / ${m.godFunctions} god-fns / ${m.deepNesting} deep / ${m.leaks} leaks |`);
+  const dataNote = (m.dataFiles || 0) > 0 ? ` (+${m.dataFiles} data)` : '';
+  lines.push(`| Complexity | ${m.godFiles + m.godFunctions + m.deepNesting} | ${m.godFiles} god-files${dataNote} / ${m.godFunctions} god-fns / ${m.deepNesting} deep / ${m.leaks} leaks |`);
 
   const hotspots = collectTopHotspots(report, 5);
   if (hotspots.length > 0) {
@@ -101,13 +103,13 @@ export function formatFullMarkdown(report) {
 
   if ((sec.secrets || []).length > 0 || (sec.trackedEnv || []).length > 0 || (sec.sinks || []).length > 0) {
     sections.push('\n## Security Findings');
-    for (const s of sec.secrets || []) sections.push(`- [secret] \`${s.file}:${s.line}\` — ${s.rule} (${s.masked})`);
-    for (const env of sec.trackedEnv || []) sections.push(`- [env] \`${env}\` — tracked in git`);
-    for (const k of sec.sinks || []) sections.push(`- [sink] \`${k.file}:${k.line}\` — ${k.rule}`);
+    for (const s of sec.secrets || []) sections.push(`- [secret] \`${s.file}:${s.line}\` - ${s.rule} (${s.masked})`);
+    for (const env of sec.trackedEnv || []) sections.push(`- [env] \`${env}\` - tracked in git`);
+    for (const k of sec.sinks || []) sections.push(`- [sink] \`${k.file}:${k.line}\` - ${k.rule}`);
   }
   if (tools.oxlint && tools.oxlint.samples && tools.oxlint.samples.length > 0) {
     sections.push('\n## Oxlint Diagnostics');
-    for (const d of tools.oxlint.samples) sections.push(`- [${d.severity}] \`${d.file}:${d.line}\` (${d.code}) — ${d.message}`);
+    for (const d of tools.oxlint.samples) sections.push(`- [${d.severity}] \`${d.file}:${d.line}\` (${d.code}) - ${d.message}`);
   }
   if (tools.tsc && tools.tsc.samples && tools.tsc.samples.length > 0) {
     sections.push('\n## TypeScript Errors');
@@ -117,15 +119,16 @@ export function formatFullMarkdown(report) {
     sections.push('\n## Architecture Violations');
     for (const v of tools.depcruise.samples) sections.push(`- [${v.severity}] \`${v.rule}\`: \`${v.from}\` -> \`${v.to}\``);
   }
-  if ((heur.godFiles || []).length > 0 || (heur.godFunctions || []).length > 0 || (heur.deepNesting || []).length > 0) {
+  if ((heur.godFiles || []).length > 0 || (heur.dataFiles || []).length > 0 || (heur.godFunctions || []).length > 0 || (heur.deepNesting || []).length > 0) {
     sections.push('\n## Complexity & Size');
     for (const g of heur.godFiles || []) sections.push(`- [file] \`${g.file}\` (${g.lines} lines)`);
+    for (const d of heur.dataFiles || []) sections.push(`- [data] \`${d.file}\` (${d.lines} lines)`);
     for (const fn of heur.godFunctions || []) sections.push(`- [fn] \`${fn.file}:${fn.line}\` \`${fn.name}\` (${fn.lines} lines, depth ${fn.maxDepth})`);
     for (const dn of heur.deepNesting || []) sections.push(`- [nesting] \`${dn.file}:${dn.line}\` \`${dn.name}\` (depth ${dn.maxDepth})`);
   }
   if ((heur.leaks || []).length > 0) {
     sections.push('\n## Potential Resource Leaks');
-    for (const l of heur.leaks) sections.push(`- \`${l.file}\` — ${l.kind} (${l.alloc} alloc / ${l.clean} cleanup)`);
+    for (const l of heur.leaks) sections.push(`- \`${l.file}\` - ${l.kind} (${l.alloc} alloc / ${l.clean} cleanup)`);
   }
   if ((reuse.clusters || []).length > 0) {
     sections.push('\n## Reuse & Semantic Helper Clusters');
@@ -136,7 +139,7 @@ export function formatFullMarkdown(report) {
 
 export function formatCacheCheckMarkdown(result) {
   const lines = [
-    `# Cache Check — ${result.packageName} (${result.status})`,
+    `# Cache Check - ${result.packageName} (${result.status})`,
     `- **Status:** ${result.status} | **Files:** ${result.totalFiles} | **Diff:** +${result.added.length} / ~${result.modified.length} / -${result.removed.length}`,
   ];
   if (result.cachedScore !== null) lines.push(`- **Cached Score:** ${result.cachedScore}/100 | **Updated:** ${result.cachedAt || 'unknown'} | **HEAD:** ${result.gitHead || 'n/a'}`);
@@ -145,7 +148,7 @@ export function formatCacheCheckMarkdown(result) {
 }
 
 export function formatDiffAuditMarkdown(report) {
-  const lines = [`# Diff Audit — ${report.packageName} (${report.status})`];
+  const lines = [`# Diff Audit - ${report.packageName} (${report.status})`];
   if (report.status === 'UNCHANGED') {
     lines.push('- No changed files detected since baseline.');
     return `${lines.join('\n')}\n`;

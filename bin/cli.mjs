@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TOOL_ROOT, runAudit, runCheckFiles, runInit } from '../core/runner.mjs';
 
-const HELP_TEXT = `stick-code-health — autonomous code health, architecture, reuse & security CLI
+const HELP_TEXT = `stick-code-health - autonomous code health, architecture, reuse & security CLI
 
 Usage:
   stick-code-health audit [dir] [options]

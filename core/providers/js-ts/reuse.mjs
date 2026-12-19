@@ -77,7 +77,7 @@ export function formatCatalogMarkdown(catalog, title = 'Symbol Catalog') {
     lines.push(`| \`${entry.file}\` | ${entry.exports.map((e) => `\`${e}\``).join(', ')} |`);
   }
   if (!catalog || catalog.length === 0) {
-    lines.push('| _none_ | — |');
+    lines.push('| _none_ | - |');
   }
   return `${lines.join('\n')}\n`;
 }

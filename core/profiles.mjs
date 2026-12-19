@@ -84,7 +84,7 @@ function extractTsconfigIncludeDirs(projectDir) {
     const segments = norm.split('/');
     const globIdx = segments.findIndex((seg) => /[*?[\]{}]/.test(seg));
     const base = globIdx === -1 ? segments : segments.slice(0, globIdx);
-    if (base.length === 0 || base.some((seg) => !seg || seg === '.' || seg === '..' || TSCONFIG_IGNORED_DIRS.has(seg))) continue;
+    if (base.length === 0 || base.some((seg) => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || TSCONFIG_IGNORED_DIRS.has(seg))) continue;
     const candidate = base.join('/');
     if (isExistingDir(path.join(projectDir, candidate))) dirs.push(candidate);
   }
@@ -116,7 +116,7 @@ function addWorkspaceRoots(projectDir, add) {
     try {
       const children = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
       for (const child of children) {
-        if (!child.isDirectory()) continue;
+        if (!child.isDirectory() || child.name.startsWith('.')) continue;
         const srcRel = `${container}/${child.name}/src`;
         const pkgRel = `${container}/${child.name}`;
         if (fs.existsSync(path.join(projectDir, srcRel))) add(srcRel);

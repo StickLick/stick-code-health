@@ -38,7 +38,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '^(dist|build|coverage|out|android|ios|dist-bundles|node_modules)/' },
+    exclude: { path: '(^|/)(\\.[^/]+|dist|build|coverage|out|android|ios|dist-bundles|node_modules)/|\\.(min|bundle)\\.(js|mjs|cjs)$' },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
       exportsFields: ['exports'],

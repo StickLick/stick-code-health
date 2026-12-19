@@ -71,7 +71,7 @@ test('audit compact markdown, --json, health score, grade, and outputs', () => {
     assert.equal(mdRes.status, 0, mdRes.stderr);
     const mdLines = mdRes.stdout.trimEnd().split(/\r?\n/);
     assert.ok(mdLines.length <= 60, `Expected <= 60 lines, got ${mdLines.length}`);
-    assert.match(mdRes.stdout, /# Code Health — sample-app/);
+    assert.match(mdRes.stdout, /# Code Health - sample-app/);
     assert.match(mdRes.stdout, /\*\*Score:\*\* \d+\/100 \(\*\*[A-F]\*\*\)/);
 
     const reportPath = path.join(root, 'reports', 'full.md');

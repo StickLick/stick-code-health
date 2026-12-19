@@ -17,6 +17,14 @@
     "out/**",
     "android/**",
     "ios/**",
-    "dist-bundles/**"
+    "dist-bundles/**",
+    ".*/**",
+    "**/.*/**",
+    "**/*.min.js",
+    "**/*.min.mjs",
+    "**/*.min.cjs",
+    "**/*.bundle.js",
+    "**/*.bundle.mjs",
+    "**/*.bundle.cjs"
   ]
 }

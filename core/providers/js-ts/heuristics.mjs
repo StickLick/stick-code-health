@@ -2,6 +2,7 @@ const CONTROL_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'try', 'catch'
 const REGEX_PREFIX_CHARS = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '~', '^', '<', '>']);
 const REGEX_PREFIX_KEYWORDS = new Set(['return', 'throw', 'case', 'in', 'of', 'typeof', 'void', 'delete', 'new', 'else', 'do', 'yield', 'await']);
 const TEST_FILE_RE = /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+const DATA_FILE_NAME_RE = /(?:^|[._-])(?:seeds?|levels?|campaign|fixtures?|catalog|dict|wordlist|locales?|translations?|data)(?:[._-]|\.[cm]?[jt]sx?$)/i;
 const THREE_IMPORT_RE = /\bfrom\s+['"]three(?:\/[^'"]*)?['"]/;
 
 export function isTestFile(relPath) {
@@ -155,6 +156,7 @@ function analyzeFunctions(cleanSrc, relPath, maxFnLines, maxDepth) {
   const deepNesting = [];
   const stack = [];
   let braceDepth = 0;
+  let fnCount = 0;
 
   for (let idx = 0; idx < lines.length; idx += 1) {
     const line = lines[idx];
@@ -169,6 +171,7 @@ function analyzeFunctions(cleanSrc, relPath, maxFnLines, maxDepth) {
         segStart = pos + 1;
         const fnName = detectFunctionName(segment, prevLine);
         if (fnName) {
+          fnCount += 1;
           stack.push({ name: fnName, startLine: lineNo, entryDepth: braceDepth, controlDepth: 0, maxControl: 0, pending: [] });
         } else if (stack.length > 0) {
           const added = countControlOpeners(segment);
@@ -201,7 +204,7 @@ function analyzeFunctions(cleanSrc, relPath, maxFnLines, maxDepth) {
     }
   }
 
-  return { godFunctions, deepNesting };
+  return { godFunctions, deepNesting, fnCount };
 }
 
 function countPattern(text, re) {
@@ -268,17 +271,43 @@ function detectLeaks(rawSrc, cleanSrc, relPath) {
   return leaks;
 }
 
+function computeDataLiteralRatio(rawSrc) {
+  let nonEmpty = 0;
+  let dataLike = 0;
+  for (const raw of rawSrc.split(/\r?\n/)) {
+    const t = raw.trim();
+    if (!t || t.startsWith('//') || t.startsWith('/*') || t.startsWith('*')) continue;
+    nonEmpty += 1;
+    if (/^[[\]{}(),;]+$/.test(t)
+      || /^(?:['"`].*['"`]|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null|undefined)[,;\]}]*$/i.test(t)
+      || /^\[[\s\d.,'"`+-]*\][,;]?$/.test(t)
+      || /^(?:['"`][^'"`]+['"`]|[A-Za-z_$][\w$]*)\s*:\s*(?:['"`].*['"`]|-?\d|true\b|false\b|null\b|\[|\{)/.test(t)
+      || /^(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*[[{]/.test(t)) dataLike += 1;
+  }
+  return nonEmpty > 0 ? dataLike / nonEmpty : 0;
+}
+
 export function analyzeFileHeuristics(relPath, rawSrc, opts = {}) {
   const maxLines = opts.maxLines || 450;
   const maxFnLines = opts.maxFnLines || 70;
   const maxDepth = opts.maxDepth || 4;
   const lineCount = rawSrc.split(/\r?\n/).length;
   const isTest = isTestFile(relPath);
-  const godFiles = !isTest && lineCount > maxLines ? [{ file: relPath, lines: lineCount }] : [];
-  if (isTest) return { lines: lineCount, godFiles, godFunctions: [], deepNesting: [], leaks: [] };
+  if (isTest) return { lines: lineCount, godFiles: [], dataFiles: [], godFunctions: [], deepNesting: [], leaks: [] };
 
   const cleanSrc = stripCommentsAndStrings(rawSrc);
-  const { godFunctions, deepNesting } = analyzeFunctions(cleanSrc, relPath, maxFnLines, maxDepth);
+  const { godFunctions, deepNesting, fnCount } = analyzeFunctions(cleanSrc, relPath, maxFnLines, maxDepth);
   const leaks = detectLeaks(rawSrc, cleanSrc, relPath);
-  return { lines: lineCount, godFiles, godFunctions, deepNesting, leaks };
+  const godFiles = [];
+  const dataFiles = [];
+  if (lineCount > maxLines) {
+    const ctrlCount = countPattern(cleanSrc, /\b(?:if|for|while|switch|try)\b/g);
+    const baseName = relPath.replace(/\\/g, '/').split('/').pop() || '';
+    const dataRatio = computeDataLiteralRatio(rawSrc);
+    const isData = godFunctions.length === 0 && fnCount <= 3 && ctrlCount <= 5
+      && (dataRatio >= 0.65 || (DATA_FILE_NAME_RE.test(baseName) && dataRatio >= 0.45));
+    if (isData) dataFiles.push({ file: relPath, lines: lineCount });
+    else godFiles.push({ file: relPath, lines: lineCount, excess: lineCount - maxLines });
+  }
+  return { lines: lineCount, godFiles, dataFiles, godFunctions, deepNesting, leaks };
 }

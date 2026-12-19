@@ -119,7 +119,14 @@ export function computeHealthScore(metrics) {
 
   const dupPct = num(metrics.dupPercent);
   if (dupPct > 2) penalty += Math.min(15, (dupPct - 2) * 1.5);
-  penalty += Math.min(12, num(metrics.godFiles) * 2);
+  if (typeof metrics.godFileExcessLoc === 'number' && Number.isFinite(metrics.godFileExcessLoc)) {
+    const excess = Math.max(0, metrics.godFileExcessLoc);
+    if (excess > 0) penalty += Math.min(18, Math.max(1, Math.round(excess / 350)));
+    const maxLoc = num(metrics.maxFileLoc);
+    if (maxLoc > 1500) penalty += Math.min(4, Math.floor((maxLoc - 1500) / 1000));
+  } else {
+    penalty += Math.min(12, num(metrics.godFiles) * 3);
+  }
   penalty += Math.min(10, Math.floor(num(metrics.godFunctions) * 0.75));
   penalty += Math.min(6, Math.floor(num(metrics.deepNesting) * 0.5));
   penalty += Math.min(15, num(metrics.leaks) * 3);
@@ -139,7 +146,8 @@ export function computeDelta(prevMetrics, currMetrics) {
   const keys = [
     'score', 'tscErrors', 'oxlintErrors', 'oxlintWarns', 'depcruiseErrors',
     'cycles', 'criticalSecrets', 'trackedEnv', 'securitySinks', 'auditCritical',
-    'auditHigh', 'dupPercent', 'godFiles', 'godFunctions', 'deepNesting',
+    'auditHigh', 'dupPercent', 'godFiles', 'dataFiles', 'godFileExcessLoc',
+    'maxFileLoc', 'godFunctions', 'deepNesting',
     'leaks', 'unusedFiles', 'unusedExports', 'unusedDeps',
   ];
   const delta = {};
@@ -160,7 +168,6 @@ const REGRESSION_RULES = [
   { key: 'securitySinks', label: 'security sinks' },
   { key: 'auditCritical', label: 'critical prod CVEs' },
   { key: 'auditHigh', label: 'high prod CVEs' },
-  { key: 'godFiles', label: 'god-files' },
   { key: 'godFunctions', label: 'god-functions' },
   { key: 'leaks', label: 'resource leaks' },
 ];
@@ -172,6 +179,17 @@ export function checkRegression(prevMetrics, currMetrics) {
     const prev = num(prevMetrics[rule.key]);
     const curr = num(currMetrics[rule.key]);
     if (curr > prev) reasons.push(`${rule.label}: ${prev} -> ${curr} (+${curr - prev})`);
+  }
+  const hasPrevEx = typeof prevMetrics.godFileExcessLoc === 'number' && Number.isFinite(prevMetrics.godFileExcessLoc);
+  const hasCurrEx = typeof currMetrics.godFileExcessLoc === 'number' && Number.isFinite(currMetrics.godFileExcessLoc);
+  if (hasPrevEx && hasCurrEx) {
+    const prevEx = prevMetrics.godFileExcessLoc;
+    const currEx = currMetrics.godFileExcessLoc;
+    if (currEx > prevEx) reasons.push(`god-file excess LOC: ${prevEx} -> ${currEx} (+${currEx - prevEx})`);
+  } else {
+    const prevGf = num(prevMetrics.godFiles);
+    const currGf = num(currMetrics.godFiles);
+    if (currGf > prevGf) reasons.push(`god-files: ${prevGf} -> ${currGf} (+${currGf - prevGf})`);
   }
   const prevScore = num(prevMetrics.score);
   const currScore = num(currMetrics.score);

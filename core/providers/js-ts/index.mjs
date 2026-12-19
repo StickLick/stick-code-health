@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_IGNORE_DIRS,
+  MINIFIED_FILE_RE,
+  extractAllowedDotSegments,
   isIgnoredPath,
   runOxlint,
   runTsc,
@@ -10,14 +12,14 @@ import {
   runJscpd,
 } from './tools.mjs';
 import { scanFileSecurity, findTrackedEnvFiles, runDepAudit } from './security.mjs';
-import { analyzeFileHeuristics } from './heuristics.mjs';
+import { analyzeFileHeuristics, isTestFile } from './heuristics.mjs';
 import { analyzeReuse } from './reuse.mjs';
 
 const EXTENSIONS = ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts'];
 const EXT_SET = new Set(EXTENSIONS);
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 
-function walkDir(dir, projectDir, out, seen, prefix = '') {
+function walkDir(dir, projectDir, out, seen, prefix = '', allowedDotSegments = null) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -28,9 +30,10 @@ function walkDir(dir, projectDir, out, seen, prefix = '') {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (DEFAULT_IGNORE_DIRS.has(entry.name)) continue;
-      walkDir(full, projectDir, out, seen, prefix);
+      if (entry.name.startsWith('.') && entry.name !== '.' && entry.name !== '..' && !(allowedDotSegments && allowedDotSegments.has(entry.name))) continue;
+      walkDir(full, projectDir, out, seen, prefix, allowedDotSegments);
     } else if (entry.isFile()) {
-      if (!EXT_SET.has(path.extname(entry.name)) || entry.name.endsWith('.d.ts')) continue;
+      if (!EXT_SET.has(path.extname(entry.name)) || entry.name.endsWith('.d.ts') || MINIFIED_FILE_RE.test(entry.name)) continue;
       const normAbs = path.resolve(full);
       if (seen.has(normAbs)) continue;
       try {
@@ -49,7 +52,10 @@ function walkDir(dir, projectDir, out, seen, prefix = '') {
 
 function scanHeuristicsAndSecurity(files, opts = {}) {
   let loc = 0;
+  let godFileExcessLoc = 0;
+  let maxFileLoc = 0;
   const godFiles = [];
+  const dataFiles = [];
   const godFunctions = [];
   const deepNesting = [];
   const leaks = [];
@@ -63,7 +69,10 @@ function scanHeuristicsAndSecurity(files, opts = {}) {
   for (const file of files) {
     const h = analyzeFileHeuristics(file.relPath, file.text, hOpts);
     loc += h.lines;
+    if (!isTestFile(file.relPath) && h.dataFiles.length === 0 && h.lines > maxFileLoc) maxFileLoc = h.lines;
+    for (const g of h.godFiles) godFileExcessLoc += Math.max(0, g.excess ?? (g.lines - hOpts.maxLines));
     godFiles.push(...h.godFiles);
+    dataFiles.push(...h.dataFiles);
     godFunctions.push(...h.godFunctions);
     deepNesting.push(...h.deepNesting);
     leaks.push(...h.leaks);
@@ -72,7 +81,7 @@ function scanHeuristicsAndSecurity(files, opts = {}) {
     secrets.push(...sec.secrets);
     sinks.push(...sec.sinks);
   }
-  return { loc, godFiles, godFunctions, deepNesting, leaks, secrets, sinks };
+  return { loc, godFiles, dataFiles, godFileExcessLoc, maxFileLoc, godFunctions, deepNesting, leaks, secrets, sinks };
 }
 
 export const jsTsProvider = {
@@ -98,6 +107,7 @@ export const jsTsProvider = {
 
   collectFiles(projectDir, opts = {}) {
     const roots = Array.isArray(opts.roots) ? opts.roots : ['.'];
+    const allowedDot = extractAllowedDotSegments(roots);
     const files = [];
     const seen = new Set();
     for (const root of roots) {
@@ -105,8 +115,8 @@ export const jsTsProvider = {
       if (!fs.existsSync(absRoot)) continue;
       const stat = fs.statSync(absRoot);
       if (stat.isDirectory()) {
-        walkDir(absRoot, projectDir, files, seen);
-      } else if (stat.isFile() && EXT_SET.has(path.extname(absRoot))) {
+        walkDir(absRoot, projectDir, files, seen, '', allowedDot);
+      } else if (stat.isFile() && EXT_SET.has(path.extname(absRoot)) && !MINIFIED_FILE_RE.test(path.basename(absRoot))) {
         const normAbs = path.resolve(absRoot);
         if (!seen.has(normAbs) && stat.size <= MAX_READ_BYTES) {
           seen.add(normAbs);
@@ -155,6 +165,9 @@ export const jsTsProvider = {
       auditCritical: depAudit.critical,
       auditHigh: depAudit.high,
       godFiles: hs.godFiles.length,
+      dataFiles: hs.dataFiles.length,
+      godFileExcessLoc: hs.godFileExcessLoc,
+      maxFileLoc: hs.maxFileLoc,
       godFunctions: hs.godFunctions.length,
       deepNesting: hs.deepNesting.length,
       leaks: hs.leaks.length,
@@ -165,7 +178,7 @@ export const jsTsProvider = {
       metrics,
       tools: { oxlint, tsc, depcruise, knip, jscpd },
       security: { secrets: hs.secrets, trackedEnv, sinks: hs.sinks, depAudit },
-      heuristics: { godFiles: hs.godFiles, godFunctions: hs.godFunctions, deepNesting: hs.deepNesting, leaks: hs.leaks },
+      heuristics: { godFiles: hs.godFiles, dataFiles: hs.dataFiles, godFunctions: hs.godFunctions, deepNesting: hs.deepNesting, leaks: hs.leaks },
       reuse,
     };
   },
@@ -181,7 +194,7 @@ export const jsTsProvider = {
       loc: hs.loc,
       oxlint,
       security: { secrets: hs.secrets, sinks: hs.sinks },
-      heuristics: { godFiles: hs.godFiles, godFunctions: hs.godFunctions, deepNesting: hs.deepNesting, leaks: hs.leaks },
+      heuristics: { godFiles: hs.godFiles, dataFiles: hs.dataFiles, godFunctions: hs.godFunctions, deepNesting: hs.deepNesting, leaks: hs.leaks },
     };
   },
 
@@ -195,11 +208,12 @@ export const jsTsProvider = {
       for (const entry of dirRoots) {
         if (!fs.existsSync(entry.dir)) continue;
         const prefix = path.basename(entry.dir);
+        const allowedDot = extractAllowedDotSegments(entry.roots);
         for (const root of entry.roots) {
           const target = path.join(entry.dir, root);
           if (!fs.existsSync(target)) continue;
           jscpdTargets.push(target);
-          walkDir(target, entry.dir, combinedFiles, seen, prefix);
+          walkDir(target, entry.dir, combinedFiles, seen, prefix, allowedDot);
         }
       }
     } else {
@@ -228,12 +242,13 @@ export const jsTsProvider = {
     const criticalSecrets = [];
     const matched = [];
 
+    const allowedDot = extractAllowedDotSegments(opts.roots);
     for (const file of files) {
       const abs = path.isAbsolute(file) ? file : path.resolve(projectDir, file);
       if (!fs.existsSync(abs)) continue;
-      if (!EXT_SET.has(path.extname(abs)) || abs.endsWith('.d.ts')) continue;
+      if (!EXT_SET.has(path.extname(abs)) || abs.endsWith('.d.ts') || MINIFIED_FILE_RE.test(path.basename(abs))) continue;
       const rel = path.relative(projectDir, abs).replace(/\\/g, '/');
-      if (isIgnoredPath(rel)) continue;
+      if (isIgnoredPath(rel, allowedDot)) continue;
       matched.push(abs);
       let text;
       try {

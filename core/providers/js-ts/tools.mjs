@@ -9,9 +9,25 @@ export const DEFAULT_IGNORE_DIRS = new Set([
   '.cache', 'tmp', 'temp', 'vendor',
 ]);
 
-export function isIgnoredPath(filePath) {
-  const parts = String(filePath || '').replace(/\\/g, '/').split('/');
-  return parts.some((seg) => DEFAULT_IGNORE_DIRS.has(seg));
+export const MINIFIED_FILE_RE = /\.(min|bundle)\.(js|mjs|cjs)$/i;
+
+export function extractAllowedDotSegments(roots) {
+  const allowed = new Set();
+  for (const r of Array.isArray(roots) ? roots : []) {
+    for (const seg of String(r || '').replace(/\\/g, '/').split('/')) {
+      if (seg.startsWith('.') && seg !== '.' && seg !== '..') allowed.add(seg);
+    }
+  }
+  return allowed;
+}
+
+export function isIgnoredPath(filePath, allowedDotSegments = null) {
+  const allowed = allowedDotSegments instanceof Set ? allowedDotSegments
+    : (Array.isArray(allowedDotSegments) ? new Set(allowedDotSegments) : null);
+  return String(filePath || '').replace(/\\/g, '/').split('/').some((seg) => {
+    if (DEFAULT_IGNORE_DIRS.has(seg)) return true;
+    return seg.startsWith('.') && seg !== '.' && seg !== '..' && !(allowed && allowed.has(seg));
+  });
 }
 
 function quoteWinArg(arg) {
@@ -47,24 +63,45 @@ export function runCmd(bin, args = [], opts = {}) {
   } else {
     res = spawnSync(bin, args, spawnOpts);
   }
-  return {
-    status: res.status ?? (res.error ? -1 : 0),
-    stdout: res.stdout || '',
-    stderr: res.stderr || '',
-    error: res.error || null,
-    timedOut: Boolean(res.error && res.error.code === 'ETIMEDOUT'),
-  };
+  return { status: res.status ?? (res.error ? -1 : 0), stdout: res.stdout || '', stderr: res.stderr || '', error: res.error || null, timedOut: Boolean(res.error && res.error.code === 'ETIMEDOUT') };
 }
 
+function hasBinIn(dir, candidates) {
+  for (const c of candidates) {
+    const full = path.join(dir, 'node_modules', '.bin', c);
+    if (fs.existsSync(full)) return full;
+  }
+  return null;
+}
+function collectProjectBinDirs(projectDir) {
+  const start = path.resolve(projectDir);
+  const chain = [];
+  let cur = start;
+  for (let level = 0; level <= 4; level += 1) {
+    chain.push(cur);
+    if (fs.existsSync(path.join(cur, '.git'))) return chain;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return [start];
+}
 export function findBin(projectDir, toolRoot, name) {
-  const candidates = process.platform === 'win32'
-    ? [`${name}.cmd`, `${name}.exe`, name]
-    : [name];
-  const roots = [projectDir, toolRoot].filter(Boolean);
-  for (const root of roots) {
-    for (const c of candidates) {
-      const full = path.join(root, 'node_modules', '.bin', c);
-      if (fs.existsSync(full)) return full;
+  const candidates = process.platform === 'win32' ? [`${name}.cmd`, `${name}.exe`, name] : [name];
+  if (projectDir) {
+    for (const dir of collectProjectBinDirs(projectDir)) {
+      const hit = hasBinIn(dir, candidates);
+      if (hit) return hit;
+    }
+  }
+  if (toolRoot) {
+    let cur = path.resolve(toolRoot);
+    for (let level = 0; level <= 6; level += 1) {
+      const hit = hasBinIn(cur, candidates);
+      if (hit) return hit;
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
     }
   }
   return null;
@@ -77,12 +114,9 @@ export function resolveConfig(projectDir, toolRoot, candidates, fallbackRel) {
   }
   return { path: path.join(toolRoot, fallbackRel), isFallback: true };
 }
-
 function parseJsonSafe(raw) {
   if (!raw || !raw.trim()) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
+  try { return JSON.parse(raw); } catch {
     const start = raw.indexOf('{');
     const end = raw.lastIndexOf('}');
     if (start >= 0 && end > start) {
@@ -90,6 +124,13 @@ function parseJsonSafe(raw) {
     }
     return null;
   }
+}
+
+function hasDotSegment(baseDir, list) {
+  return list.some((t) => {
+    const rel = path.isAbsolute(t) ? path.relative(baseDir, t) : String(t || '');
+    return rel.replace(/\\/g, '/').split('/').some((seg) => seg.startsWith('.') && seg !== '.' && seg !== '..');
+  });
 }
 
 export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
@@ -104,21 +145,19 @@ export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
     ['.oxlintrc.json', '.oxlintrc.jsonc', 'oxlint.json'],
     'presets/oxlint.base.json',
   );
-  const res = runCmd(bin, ['-c', cfg.path, '--format', 'json', ...targets], {
+  const hasDotTarget = hasDotSegment(projectDir, targets);
+  const ignoreArgs = [
+    ...(hasDotTarget ? [] : ['--ignore-pattern', '.*/**', '--ignore-pattern', '**/.*/**']),
+    '--ignore-pattern', '**/*.min.js', '--ignore-pattern', '**/*.min.mjs', '--ignore-pattern', '**/*.min.cjs',
+    '--ignore-pattern', '**/*.bundle.js', '--ignore-pattern', '**/*.bundle.mjs', '--ignore-pattern', '**/*.bundle.cjs',
+  ];
+  const res = runCmd(bin, ['-c', cfg.path, ...ignoreArgs, '--format', 'json', ...targets], {
     cwd: projectDir,
     timeout: opts.timeout || 25000,
   });
   const parsed = parseJsonSafe(res.stdout);
   if (!parsed) {
-    return {
-      available: true,
-      isFallback: cfg.isFallback,
-      parseError: true,
-      error: res.stderr.trim() || res.stdout.trim() || 'oxlint execution failed',
-      errors: 0,
-      warnings: 0,
-      samples: [],
-    };
+    return { available: true, isFallback: cfg.isFallback, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'oxlint execution failed', errors: 0, warnings: 0, samples: [] };
   }
   const diags = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
   let errors = 0;
@@ -177,17 +216,7 @@ export function runDepcruise(projectDir, toolRoot, roots, opts = {}) {
   });
   const parsed = parseJsonSafe(res.stdout);
   if (!parsed || !parsed.summary) {
-    return {
-      available: true,
-      isFallback: cfg.isFallback,
-      parseError: true,
-      error: res.stderr.trim() || res.stdout.trim() || 'depcruise execution failed',
-      errors: 0,
-      warnings: 0,
-      cycles: 0,
-      orphans: 0,
-      samples: [],
-    };
+    return { available: true, isFallback: cfg.isFallback, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'depcruise execution failed', errors: 0, warnings: 0, cycles: 0, orphans: 0, samples: [] };
   }
   const violations = Array.isArray(parsed.summary.violations) ? parsed.summary.violations : [];
   let cycles = 0;
@@ -219,25 +248,11 @@ export function runKnip(projectDir, toolRoot, opts = {}) {
   }
   const bin = findBin(projectDir, toolRoot, 'knip');
   if (!bin) return { available: false, parseError: false, ...empty };
-  const cfg = resolveConfig(
-    projectDir,
-    toolRoot,
-    ['knip.json', 'knip.jsonc', 'knip.ts', 'knip.js', 'knip.cjs', '.knip.json'],
-    'presets/knip.base.json',
-  );
-  const res = runCmd(bin, ['-c', cfg.path, '--reporter', 'json', '--no-progress'], {
-    cwd: projectDir,
-    timeout: opts.timeout || 35000,
-  });
+  const cfg = resolveConfig(projectDir, toolRoot, ['knip.json', 'knip.jsonc', 'knip.ts', 'knip.js', 'knip.cjs', '.knip.json'], 'presets/knip.base.json');
+  const res = runCmd(bin, ['-c', cfg.path, '--reporter', 'json', '--no-progress'], { cwd: projectDir, timeout: opts.timeout || 35000 });
   const parsed = parseJsonSafe(res.stdout);
   if (!parsed) {
-    return {
-      available: true,
-      isFallback: cfg.isFallback,
-      parseError: true,
-      error: res.stderr.trim() || res.stdout.trim() || 'knip returned empty or invalid JSON',
-      ...empty,
-    };
+    return { available: true, isFallback: cfg.isFallback, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'knip returned empty or invalid JSON', ...empty };
   }
   const unusedFiles = Array.isArray(parsed.files) ? parsed.files.length : 0;
   let unusedExports = 0;
@@ -263,26 +278,20 @@ export function runJscpd(projectDir, toolRoot, roots, opts = {}) {
   if (!bin) return { available: false, parseError: false, ...empty };
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sch-jscpd-'));
   try {
-    const ignoreGlob = '**/node_modules/**,**/dist/**,**/build/**,**/coverage/**,**/android/**,**/ios/**,**/dist-bundles/**,**/*.min.js';
-    const args = [
-      '--reporters', 'json',
-      '--output', tmpDir,
-      '--min-lines', String(opts.minLines || 8),
-      '--min-tokens', String(opts.minTokens || 50),
-      '--ignore', ignoreGlob,
-      '--silent',
-      ...roots,
+    const hasDotRoot = hasDotSegment(projectDir, roots);
+    const ignores = [
+      '**/node_modules/**', '**/dist/**', '**/build/**', '**/coverage/**', '**/out/**',
+      '**/android/**', '**/ios/**', '**/dist-bundles/**',
+      '**/*.min.js', '**/*.min.mjs', '**/*.min.cjs', '**/*.bundle.js', '**/*.bundle.mjs', '**/*.bundle.cjs',
     ];
+    if (!hasDotRoot) ignores.push('.*/**', '**/.*/**');
+    const ignoreGlob = ignores.join(',');
+    const args = ['--reporters', 'json', '--output', tmpDir, '--min-lines', String(opts.minLines || 8), '--min-tokens', String(opts.minTokens || 50), '--ignore', ignoreGlob, '--silent', ...roots];
     const res = runCmd(bin, args, { cwd: projectDir, timeout: opts.timeout || 35000 });
     const reportFile = path.join(tmpDir, 'jscpd-report.json');
     if (!fs.existsSync(reportFile)) {
       const parseError = res.status !== 0 || Boolean(res.error);
-      return {
-        available: true,
-        parseError,
-        error: parseError ? (res.stderr.trim() || res.stdout.trim() || 'jscpd failed to produce report') : null,
-        ...empty,
-      };
+      return { available: true, parseError, error: parseError ? (res.stderr.trim() || res.stdout.trim() || 'jscpd failed to produce report') : null, ...empty };
     }
     const parsed = parseJsonSafe(fs.readFileSync(reportFile, 'utf8'));
     if (!parsed || !parsed.statistics || !parsed.statistics.total) {
@@ -294,14 +303,7 @@ export function runJscpd(projectDir, toolRoot, roots, opts = {}) {
       second: `${d.secondFile ? d.secondFile.name : ''}:${d.secondFile && d.secondFile.startLoc ? d.secondFile.startLoc.line : 0}`,
       lines: Number(d.lines || 0),
     }));
-    return {
-      available: true,
-      parseError: false,
-      percent: Number(Number(total.percentage || 0).toFixed(2)),
-      clones: Number(total.clones || 0),
-      duplicatedLines: Number(total.duplicatedLines || 0),
-      samples,
-    };
+    return { available: true, parseError: false, percent: Number(Number(total.percentage || 0).toFixed(2)), clones: Number(total.clones || 0), duplicatedLines: Number(total.duplicatedLines || 0), samples };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -12,7 +12,7 @@ import {
   formatDiffAuditMarkdown, formatCrossAuditMarkdown,
 } from './format.mjs';
 import { getProvidersForProject, listProviders } from './providers/registry.mjs';
-import { isIgnoredPath } from './providers/js-ts/tools.mjs';
+import { extractAllowedDotSegments, isIgnoredPath } from './providers/js-ts/tools.mjs';
 import { formatCatalogMarkdown } from './providers/js-ts/reuse.mjs';
 
 export const TOOL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,18 +21,19 @@ const SUM_METRIC_KEYS = [
   'files', 'loc', 'tscErrors', 'oxlintErrors', 'oxlintWarns',
   'depcruiseErrors', 'cycles', 'orphans', 'unusedFiles', 'unusedExports',
   'unusedDeps', 'dupClones', 'dupLines', 'criticalSecrets', 'trackedEnv',
-  'securitySinks', 'auditCritical', 'auditHigh', 'godFiles', 'godFunctions',
+  'securitySinks', 'auditCritical', 'auditHigh', 'godFiles', 'dataFiles', 'godFileExcessLoc', 'godFunctions',
   'deepNesting', 'leaks',
 ];
 
 function mergeProviderMetrics(results) {
-  const merged = {};
+  const merged = { maxFileLoc: 0 };
   for (const key of SUM_METRIC_KEYS) merged[key] = 0;
   let dupTotal = 0;
   let dupCount = 0;
   for (const r of results) {
     const m = r.metrics || {};
     for (const key of SUM_METRIC_KEYS) merged[key] += Number(m[key] || 0);
+    if (Number(m.maxFileLoc || 0) > merged.maxFileLoc) merged.maxFileLoc = Number(m.maxFileLoc);
     if (typeof m.dupPercent === 'number') { dupTotal += m.dupPercent; dupCount += 1; }
   }
   merged.dupPercent = dupCount > 0 ? Number((dupTotal / dupCount).toFixed(2)) : 0;
@@ -147,10 +148,10 @@ function runDiffAudit(projectDir, profileInfo, opts) {
     summary.godFunctions += res.heuristics.godFunctions.length;
     summary.deepNesting += res.heuristics.deepNesting.length;
     summary.leaks += res.heuristics.leaks.length;
-    for (const s of res.security.secrets) hotspots.push(`[secret] \`${s.file}:${s.line}\` — ${s.rule} (${s.masked})`);
-    for (const k of res.security.sinks) hotspots.push(`[security] \`${k.file}:${k.line}\` — ${k.rule}`);
-    for (const l of res.heuristics.leaks) hotspots.push(`[leak] \`${l.file}\` — ${l.kind}`);
-    for (const g of res.heuristics.godFiles) hotspots.push(`[size] \`${g.file}\` — ${g.lines} lines`);
+    for (const s of res.security.secrets) hotspots.push(`[secret] \`${s.file}:${s.line}\` - ${s.rule} (${s.masked})`);
+    for (const k of res.security.sinks) hotspots.push(`[security] \`${k.file}:${k.line}\` - ${k.rule}`);
+    for (const l of res.heuristics.leaks) hotspots.push(`[leak] \`${l.file}\` - ${l.kind}`);
+    for (const g of res.heuristics.godFiles) hotspots.push(`[size] \`${g.file}\` - ${g.lines} lines`);
   }
   const report = { mode: 'diff', projectDir, packageName: profileInfo.packageName, status: 'CHANGED', source, changedFiles: changedEntries.map((f) => f.relPath), summary, hotspots };
   const exitCode = opts.failOnSecrets && summary.secrets > 0 ? 1 : 0;
@@ -249,7 +250,7 @@ export function runAudit(opts = {}) {
     const mergedCatalog = providerResults.flatMap((r) => (r.reuse && r.reuse.catalog) || []);
     const catPath = resolveCwdOut(opts.catalogOut);
     fs.mkdirSync(path.dirname(catPath), { recursive: true });
-    fs.writeFileSync(catPath, formatCatalogMarkdown(mergedCatalog, `${profileInfo.packageName} — Symbol Catalog`), 'utf8');
+    fs.writeFileSync(catPath, formatCatalogMarkdown(mergedCatalog, `${profileInfo.packageName} - Symbol Catalog`), 'utf8');
   }
 
   return { exitCode, markdown, json: JSON.stringify(report, null, 2), report };
@@ -275,8 +276,9 @@ export function runCheckFiles(files, opts = {}) {
       && (fs.existsSync(path.join(explicitDir, 'package.json')) || fs.existsSync(path.join(explicitDir, 'tsconfig.json')))
       ? explicitDir
       : findNearestProjectRoot(abs);
+    const allowedDot = extractAllowedDotSegments(opts.roots);
     const relToRoot = path.relative(projectDir, abs).replace(/\\/g, '/');
-    if (isIgnoredPath(relToRoot)) continue;
+    if (isIgnoredPath(relToRoot, allowedDot)) continue;
 
     for (const provider of matching) {
       const key = `${projectDir}::${provider.id}`;
