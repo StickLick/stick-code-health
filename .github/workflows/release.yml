@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (defaults to v<package.json version>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Ensure npm supports OIDC Trusted Publishing (>= 11.5.1)
+        run: |
+          node -e "const [ma,mi,pa]=require('child_process').execSync('npm -v').toString().trim().split('.').map(Number); if (ma<11 || (ma===11 && (mi<5 || (mi===5 && pa<1)))) process.exit(1);" || npm install -g npm@latest
+          npm --version
+
+      - name: Resolve and verify release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [ "${TAG}" != "v${PKG_VER}" ]; then
+              echo "Tag ${TAG} does not match package.json version v${PKG_VER}" >&2
+              exit 1
+            fi
+          else
+            TAG="${INPUT_TAG:-v${PKG_VER}}"
+          fi
+          echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests & self-check
+        run: |
+          npm test
+          npm run self-check
+
+      - name: Build & zip harness bundles
+        run: |
+          npm run build:dist
+          mkdir -p release-assets
+          cp dist-bundles/manifest.json release-assets/manifest.json
+          for dir in dist-bundles/stick-code-health-*; do
+            name="$(basename "$dir")"
+            (cd dist-bundles && zip -rq "../release-assets/${name}-${{ steps.meta.outputs.tag }}.zip" "$name")
+          done
+          ls -lh release-assets
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "stick-code-health ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Publish to npm via Trusted Publishing (OIDC)
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          if npm view "stick-code-health@${VER}" version >/dev/null 2>&1; then
+            echo "stick-code-health@${VER} is already published on npm; skipping npm publish."
+            exit 0
+          fi
+          npm publish --provenance --access public
