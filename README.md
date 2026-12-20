@@ -27,20 +27,27 @@ Full untruncated reports and symbol catalogs are written to disk via `--out` / `
 
 ---
 
-## Benchmark: 80,394-LOC TypeScript / Three.js Game (`v1.0.6`)
+## Benchmark: 77,296-LOC TypeScript / Three.js Game (`v1.0.6`, Zero Repo Linters)
 
-| Model | Mode | Status | Turns / Time | `tsc` | `oxlint` err | Cycles | Leaks / XSS | Score | Tokens | Rollback |
+| Model | Mode | Status | Turns / Time | `tsc` | `oxlint` err | Cycles (dep) | Leaks / XSS | Score | Tokens | Rollback |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Baseline (`7b09639`)* | — | — | — | 0 | 11 | 2 | 8 / 67 | 0 | — | — |
-| `qwen4-35b-a3b` | `blind` | 🟡 STOP | 60t · 11m52s | 0 | 0 | 0 | 8 / 67 | 15 | 1.89M | ❌ |
-| `qwen4-35b-a3b` | `+tool` | 🟢 PASS | 77t · 34m45s | **0** | **0** | **0** | 8 / 67 | **15** | 4.20M | ✅ |
-| `nemotron-120b-a12b` | `blind` | 🟢 PASS | 124t · 21m15s | 0 | 0 | 0 | 8 / 67 | 15 | 12.49M | ❌ |
-| `nemotron-120b-a12b` | `+tool` | 🟢 PASS | **84t** · 22m51s | **0** | **0** | **0** | 8 / 65 | **15** | **6.42M** | ✅ |
-| `gemini-helium-high` | `+tool` | 🟢 PASS | **29t · 6m06s** | **0** | **0** | **0** | **4 / 63** | **18** | **1.91M** | ✅ |
-| `gemini-neon-high` | `blind` | 🟢 PASS | 45t · 9m52s | 0 | 0 | 0 | 5 / 65 | 15 | 7.53M | ❌ |
+| *Baseline (`1d9b17a`)* | — | — | — | 0 | 19 | 9 (10) | 8 / 70 | 0 | — | — |
+| `qwen4-35b-a3b` | `blind` | 🔴 STOP | 82t · 108m | 0 | 19 | 9 (10) | 8 / 70 | 0 | 3.80M | ❌ |
+| `qwen4-35b-a3b` | `+tool` | 🟢 PASS | 134t · 57m28s | **0** | **0** | **0 (0)** | 8 / 70 | **10** | 8.94M | ✅ |
+| `nemotron-120b-a12b` | `blind` | 🔴 REGR | 129t · 25m22s | 0 | 19 | 11 (12) | 7 / 70 | 0 | 12.08M | ❌ |
+| `nemotron-120b-a12b` | `+tool` | 🟡 PARTIAL | **93t** · 32m38s | 0 | 14 | **0 (0)** | 8 / 70 | 0 | **9.53M** | ✅ |
+| `gemini-helium-high` | `blind` | 🟡 PARTIAL | 32t · 4m43s | 0 | 10 | 0 (1) | 5 / 62 | 0 | 3.31M | ❌ |
+| `gemini-helium-high` | `+tool` | 🟢 PASS | 48t · 17m49s | **0** | **0** | **0 (0)** | 4 / 70 | **13** | **4.63M** | ✅ |
+| `gemini-neon-high` | `blind` | 🟡 PARTIAL | 46t · 23m27s | 0 | 10 | 0 (1) | 3 / 68 | 0 | 9.36M | ❌ |
+| `gemini-neon-high` | `+tool` | 🟢 PASS | 70t · 26m43s | **0** | **0** | **0 (0)** | **0 / 50** | **25** | 10.59M | ✅ |
 
-- **Methodology:** Same 80,394-LOC TypeScript/Three.js repository snapshot (`7b09639`), identical Wave 1 prompt, **no artificial turn limit**, identical `max_tokens: 16384` across all open-weights runs, and a single automated judge (`stick-code-health v1.0.6` + `tsc` + 91/91 `vitest`). Wave 1 intentionally leaves 32 legacy god-files (50.6k excess LOC) and 63 static `innerHTML` templates untouched, so `18/100` is the Wave 1 ceiling under `v1.0.6`'s stricter excess-LOC scoring.
-- **Takeaway:** Under identical settings with no turn caps, `stick-code-health` cut **`nemotron-120b-a12b`** token spend by **−49%** (`6.42M` vs `12.49M`, `−32%` turns) while fixing 2 more XSS sinks and creating a rollback tag; let 3B-active **`qwen4-35b-a3b`** finish end-to-end (`completed` vs `STOP` blind); and enabled **`gemini-helium-high` `+tool`** to beat blind frontier **`gemini-neon-high`** (`18` vs `15`, more leaks & XSS fixed, `0` dirty files vs `17`) using **3.9× fewer tokens** (`1.91M` vs `7.53M`) and **1.6× faster**. In day-to-day dev, `--diff` and ~100ms passive hooks check only edited files so debt never compounds.
+- **Methodology:** Full 4×2 matrix on a real 77,296-LOC (74-file) TypeScript/Three.js game snapshot (`1d9b17a`) built by a frontier model with strict prompt rules, **before** any linter or audit script existed in `package.json` or `node_modules/.bin` (clean `npm ci` with only `three`, `@capacitor/*`, `typescript`, `vite`, `vitest`). Identical Wave 1 prompt, **no artificial turn cap**, identical `max_tokens: 16384` across all open-weights runs, and a single automated judge (`stick-code-health v1.0.6` + `tsc` + 185/185 `vitest`). Wave 1 intentionally leaves 29 legacy god-files (`49.4k` excess LOC) and 50 static `innerHTML` templates untouched, so `25/100` is the Wave 1 ceiling under `v1.0.6`. Active wall time excludes host restart downtime (`>5m` gaps); all 8 runs kept 185/185 tests green.
+- **Takeaway:**
+  - **0 / 4 `blind` models reached `0` lint errors or `Score > 0`** — even blind frontier **`gemini-neon-high`** missed **10 / 19** lint errors and a layer violation (`Score: 0`, `9.36M` tokens, 21 dirty files), while **`nemotron-120b` `blind`** missed all 19 lint errors and **worsened circular imports (`9 → 11`)** at `12.08M` tokens, and **`qwen4-35b` `blind`** timed out after 108m with `0` source edits.
+  - **35B `+tool` beat every `blind` model (including frontier):** **`qwen4-35b-a3b` `+tool`** hit `0 / 0 / 0 (0)` and `Score: 10` in fewer tokens (`8.94M`) than blind frontier `gemini-neon-high` (`9.36M`, `Score: 0`).
+  - **Mid-tier `+tool` beat blind frontier at half the cost:** **`gemini-helium-high` `+tool`** achieved `0 / 0 / 0 (0)`, `Score: 13`, rollback tag, and `0` dirty files using **2.0× fewer tokens** (`4.63M` vs `9.36M`).
+  - **Frontier `+tool` reached the Wave 1 ceiling:** **`gemini-neon-high` `+tool`** scored **`25/100`**, fixing all 19 lint errors, all 9 cycles, **all 8 resource leaks (`148 → 0` allocs)**, and **20 XSS sinks (`70 → 50`)** with `0` dirty files.
+  - **Honest edge case:** `nemotron-120b` `+tool` broke all 9 cycles (`9 → 0`) and saved **−21% tokens / −28% turns** vs `blind`, but stopped at 14 `oxlint` errors because the Markdown `--out` report caps Oxlint diagnostics at 40 entries (warnings filled the cap before the remaining errors; `qwen4`, `helium`, and `neon` queried `--json` or iterated to `0`). In day-to-day dev, `--diff` and ~100ms passive hooks check only edited files so debt never compounds.
 
 ---
 
