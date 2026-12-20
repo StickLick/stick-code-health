@@ -62,14 +62,14 @@
   <!-- Active audit terminal content -->
   <text x="36" y="288" class="mono" xml:space="preserve"><tspan class="prompt">$ </tspan><tspan class="cmd">stick-code-health audit . --fail-on-regression --fail-on-secrets</tspan></text>
   <text x="36" y="318" class="mono bright"># Code Health — 3d-game (80,394 LOC · game profile)</text>
-  <text x="36" y="342" class="mono" xml:space="preserve"><tspan class="fg">Score: </tspan><tspan class="muted">0 → </tspan><tspan class="green">30 / 100</tspan><tspan class="muted">   |   </tspan><tspan class="fg">Tokens: </tspan><tspan class="cyan">2.00M</tspan><tspan class="muted"> (vs 5.70M blind frontier)</tspan></text>
+  <text x="36" y="342" class="mono" xml:space="preserve"><tspan class="fg">Score: </tspan><tspan class="muted">0 → </tspan><tspan class="green">18 / 100</tspan><tspan class="muted">   |   </tspan><tspan class="fg">Tokens: </tspan><tspan class="cyan">1.91M</tspan><tspan class="muted"> (vs 7.53M blind frontier)</tspan></text>
 
   <line x1="36" y1="358" x2="824" y2="358" stroke="#21262d" stroke-width="1"/>
 
   <text x="36" y="382" class="mono" xml:space="preserve"><tspan class="muted">TypeScript (tsc)   </tspan><tspan class="fg">0 errors                 </tspan><tspan class="green">(PASS)</tspan></text>
   <text x="36" y="404" class="mono" xml:space="preserve"><tspan class="muted">Oxlint (Rust)      </tspan><tspan class="fg">11 → 0 errors            </tspan><tspan class="green">(FIXED)</tspan></text>
   <text x="36" y="426" class="mono" xml:space="preserve"><tspan class="muted">Cycles (depcruise) </tspan><tspan class="fg">2 → 0 cycles             </tspan><tspan class="green">(FIXED)</tspan></text>
-  <text x="36" y="448" class="mono" xml:space="preserve"><tspan class="muted">Leaks / XSS        </tspan><tspan class="fg">8/66 → 4/62              </tspan><tspan class="blue">(IMPROVED)</tspan></text>
+  <text x="36" y="448" class="mono" xml:space="preserve"><tspan class="muted">Leaks / XSS        </tspan><tspan class="fg">8/67 → 4/63              </tspan><tspan class="blue">(IMPROVED)</tspan></text>
   <text x="36" y="470" class="mono" xml:space="preserve"><tspan class="muted">Git Rollback Tag   </tspan><tspan class="cyan">pre-code-health-refactor </tspan><tspan class="blue">(CREATED)</tspan></text>
 
   <line x1="36" y1="486" x2="824" y2="486" stroke="#21262d" stroke-width="1"/>
