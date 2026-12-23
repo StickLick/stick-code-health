@@ -267,8 +267,19 @@ export const jsTsProvider = {
         continue;
       }
 
-      const lineCount = text.split(/\r?\n/).length;
-      if (lineCount > maxLines) notices.push(`[size] ${rel}: ${lineCount} lines (> ${maxLines})`);
+      const h = analyzeFileHeuristics(rel, text, { maxLines, maxFnLines: opts.maxFnLines || 70, maxDepth: opts.maxDepth || 4 });
+      if (h.godFiles.length > 0) {
+        notices.push(`[size] ${rel}: ${h.lines} lines (> ${maxLines})`);
+      }
+      for (const fn of h.godFunctions.slice(0, 2)) {
+        notices.push(`[fn] ${rel}:${fn.line} ${fn.name} (${fn.lines} lines, depth ${fn.maxDepth})`);
+      }
+      for (const dn of h.deepNesting.slice(0, 1)) {
+        notices.push(`[nesting] ${rel}:${dn.line} ${dn.name} (depth ${dn.maxDepth})`);
+      }
+      for (const lk of h.leaks.slice(0, 2)) {
+        notices.push(`[leak] ${rel}: ${lk.kind} (${lk.alloc} alloc / ${lk.clean} cleanup)`);
+      }
 
       const sec = scanFileSecurity(rel, text);
       for (const n of sec.notices) notices.push(n);

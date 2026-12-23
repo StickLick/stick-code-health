@@ -84,6 +84,12 @@ export function formatCompactMarkdown(report) {
 
   lines.push(`# Code Health - ${report.packageName} (${report.profile})`);
   lines.push(`- **Score:** ${m.score}/100 (**${m.grade}**)${fmtDelta(d.score, false)} | **Files:** ${m.files} | **LOC:** ${m.loc} | **Roots:** ${report.roots.join(', ')}`);
+  if (report.empty || m.files === 0) {
+    lines.push(`- **Warning:** No supported source files found under roots (${report.roots.join(', ')}). Pass --roots or run inside the code subfolder.`);
+  }
+  if (tools.oxlint && tools.oxlint.configWarning) {
+    lines.push(`- **Config Warning:** ${tools.oxlint.configWarning}`);
+  }
 
   if (report.previousTimestamp && Object.keys(d).length > 0) {
     const bits = [];
@@ -160,6 +166,20 @@ export function formatFullMarkdown(report) {
     sections.push('\n## Reuse & Semantic Helper Clusters');
     for (const c of reuse.clusters) sections.push(`- \`${c.root}\`: ${c.files.map((f) => `\`${f}\``).join(', ')}`);
   }
+  if ((reuse.duplicateExports || []).length > 0) {
+    sections.push('\n## Duplicate Export Names');
+    for (const d of reuse.duplicateExports.slice(0, 20)) sections.push(`- \`${d.name}\`: ${d.files.map((f) => `\`${f}\``).join(', ')}`);
+  }
+  if (tools.jscpd && tools.jscpd.samples && tools.jscpd.samples.length > 0) {
+    sections.push('\n## Duplicate Code (JSCPD)');
+    for (const s of tools.jscpd.samples.slice(0, 15)) sections.push(`- \`${s.first}\` <-> \`${s.second}\` (${s.lines} lines)`);
+  }
+  if (tools.knip && ((tools.knip.unusedFileList || []).length > 0 || (tools.knip.unusedExportList || []).length > 0 || (tools.knip.unusedDepList || []).length > 0)) {
+    sections.push('\n## Dead Code (Knip)');
+    for (const f of (tools.knip.unusedFileList || []).slice(0, 20)) sections.push(`- [unused-file] \`${f}\``);
+    for (const e of (tools.knip.unusedExportList || []).slice(0, 30)) sections.push(`- [unused-export] \`${e.file}${e.line ? `:${e.line}` : ''}\` - \`${e.name}\``);
+    for (const d of (tools.knip.unusedDepList || []).slice(0, 15)) sections.push(`- [unused-dep] \`${d.name}\` (${d.file || 'package.json'})`);
+  }
   return `${sections.join('\n')}\n`;
 }
 
@@ -182,6 +202,9 @@ export function formatDiffAuditMarkdown(report) {
   const r = report.summary;
   lines.push(`- **Changed Files:** ${r.files} | **LOC:** ${r.loc} | **Source:** ${report.source}`);
   lines.push(`- **Oxlint:** ${r.oxlintErrors} err / ${r.oxlintWarns} warn | **Security:** ${r.secrets} secrets / ${r.sinks} sinks | **Complexity:** ${r.godFiles} god-files / ${r.godFunctions} god-fns / ${r.deepNesting} deep / ${r.leaks} leaks`);
+  if (r.strict) {
+    lines.push(`- **Strict Gate:** TypeScript ${r.tscErrors} err | Architecture ${r.depcruiseErrors} err / ${r.cycles} cycles`);
+  }
   if (report.hotspots.length > 0) {
     lines.push('', '## Findings');
     for (const h of report.hotspots.slice(0, 15)) lines.push(`- ${h}`);

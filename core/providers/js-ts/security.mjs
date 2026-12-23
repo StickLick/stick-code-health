@@ -25,11 +25,11 @@ const EXPLICIT_SECRET_PATTERNS = [
 ];
 
 const GENERIC_SECRET_RE = /\b(?:api_?key|secret|password|passwd|access_?token|auth_?token|client_?secret)\b\s*[:=]\s*(['"`])([^'"`\n]{16,})\1/i;
-const EMPTY_HTML_ASSIGN_RE = /\.(?:inner|outer)HTML\s*=\s*(?:''|""|``)\s*(?:;|$)/;
+const STATIC_HTML_LITERAL_RE = /\.(?:inner|outer)HTML\s*[+]?=\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`$\\]|\$(?!\{))*`)\s*(?:;|$)/;
 const CHILD_PROCESS_IMPORT_RE = /(?:from\s+['"](?:node:)?child_process['"]|require\s*\(\s*['"](?:node:)?child_process['"]\))/;
 
 const CODE_SINK_PATTERNS = [
-  { rule: 'dynamic HTML injection (inner/outerHTML)', re: /\.(?:inner|outer)HTML\s*[+]?=/, skipIf: (_c, rawLine) => EMPTY_HTML_ASSIGN_RE.test(rawLine) },
+  { rule: 'dynamic HTML injection (inner/outerHTML)', re: /\.(?:inner|outer)HTML\s*[+]?=/, skipIf: (_c, rawLine) => STATIC_HTML_LITERAL_RE.test(rawLine) },
   { rule: 'dangerouslySetInnerHTML usage', re: /\bdangerouslySetInnerHTML\b/ },
   { rule: 'insertAdjacentHTML usage', re: /\binsertAdjacentHTML\s*\(/ },
   { rule: 'document.write usage', re: /\bdocument\.write(?:ln)?\s*\(/ },

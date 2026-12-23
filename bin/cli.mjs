@@ -2,13 +2,14 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TOOL_ROOT, runAudit, runCheckFiles, runInit } from '../core/runner.mjs';
+import { TOOL_ROOT, runAudit, runCheckFiles, runInit, runMap } from '../core/runner.mjs';
 
 const HELP_TEXT = `stick-code-health - autonomous code health, architecture, reuse & security CLI
 
 Usage:
   stick-code-health audit [dir] [options]
   stick-code-health audit --cross <dir1> <dir2> [...] [options]
+  stick-code-health map [dir] [--out <file>] [--roots <csv>] [--extra-dirs <csv>]
   stick-code-health check [files...] [--staged] [--max-lines <n>]
   stick-code-health init [dir] [--force]
   stick-code-health install [args...]
@@ -22,8 +23,11 @@ Audit options:
   --out <file>          Write full untruncated Markdown report to file
   --report-path <file>  Alias for --out (saved as lastReportPath in cache)
   --catalog-out <file>  Write Markdown symbol catalog of exported helpers
+  --map                 Also write/refresh .agents/CODE_MAP.md
+  --no-map              Skip automatic .agents/CODE_MAP.md refresh
   --check-cache         Compare current file hashes vs cached baseline (fast)
   --diff                Audit only changed files (no baseline overwrite)
+  --strict              With --diff, also run tsc + depcruise and fail on errors
   --cross               Run cross-project duplicate & reuse analysis on dirs
   --json                Output raw JSON report to stdout
   --full                Output full Markdown report to stdout
@@ -109,6 +113,9 @@ function parseAuditArgs(args) {
     else if (flag === '--no-cache') opts.noCache = true;
     else if (flag === '--check-cache') opts.checkCache = true;
     else if (flag === '--diff') opts.diff = true;
+    else if (flag === '--strict') opts.strict = true;
+    else if (flag === '--map') opts.map = true;
+    else if (flag === '--no-map') opts.noMap = true;
     else if (flag === '--cross') opts.cross = true;
     else if (flag === '--fail-on-regression') opts.failOnRegression = true;
     else if (flag === '--fail-on-secrets') opts.failOnSecrets = true;
@@ -165,6 +172,13 @@ function main() {
     if (cmd === 'audit') {
       const opts = parseAuditArgs(rest);
       const res = runAudit(opts);
+      process.stdout.write(opts.json ? `${res.json}\n` : res.markdown);
+      return res.exitCode;
+    }
+
+    if (cmd === 'map') {
+      const opts = parseAuditArgs(rest);
+      const res = runMap(opts);
       process.stdout.write(opts.json ? `${res.json}\n` : res.markdown);
       return res.exitCode;
     }

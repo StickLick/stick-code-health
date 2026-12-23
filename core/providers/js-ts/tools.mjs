@@ -141,6 +141,21 @@ function hasDotSegment(baseDir, list) {
   });
 }
 
+function checkOxlintConfigWarning(cfgPath) {
+  try {
+    const raw = fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, '');
+    const stripped = raw.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '"' ? m : ''))
+      .replace(/"(?:\\.|[^"\\])*"|,\s*([}\]])/g, (m, close) => (close || m));
+    const parsed = JSON.parse(stripped);
+    if (parsed && typeof parsed === 'object' && !parsed.categories && !parsed.extends) {
+      return 'project .oxlintrc omits categories (correctness/suspicious/perf may be disabled)';
+    }
+  } catch {
+    // ignore parse issues
+  }
+  return null;
+}
+
 export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
   if (!Array.isArray(targets) || targets.length === 0) {
     return { available: true, skipped: true, parseError: false, errors: 0, warnings: 0, samples: [] };
@@ -153,6 +168,7 @@ export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
     ['.oxlintrc.json', '.oxlintrc.jsonc', 'oxlint.json'],
     'presets/oxlint.base.json',
   );
+  const configWarning = cfg.isFallback ? null : checkOxlintConfigWarning(cfg.path);
   const hasDotTarget = hasDotSegment(projectDir, targets);
   const ignoreArgs = [
     ...(hasDotTarget ? [] : ['--ignore-pattern', '.*/**', '--ignore-pattern', '**/.*/**']),
@@ -165,20 +181,22 @@ export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
   });
   const parsed = parseJsonSafe(res.stdout);
   if (!parsed) {
-    return { available: true, isFallback: cfg.isFallback, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'oxlint execution failed', errors: 0, warnings: 0, samples: [] };
+    return { available: true, isFallback: cfg.isFallback, configWarning, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'oxlint execution failed', errors: 0, warnings: 0, samples: [] };
   }
   const diags = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
   let errors = 0;
   let warnings = 0;
-  const samples = [];
+  const errSamples = [];
+  const warnSamples = [];
   for (const d of diags) {
     const sev = String(d.severity || '').toLowerCase();
     const isErr = sev === 'error' || sev === 'err';
     if (isErr) errors += 1;
     else warnings += 1;
-    if (samples.length < 40) {
+    const bucket = isErr ? errSamples : warnSamples;
+    if (bucket.length < 40) {
       const span = d.labels && d.labels[0] && d.labels[0].span ? d.labels[0].span : {};
-      samples.push({
+      bucket.push({
         severity: isErr ? 'error' : 'warning',
         file: d.filename || '',
         line: span.line || 0,
@@ -187,7 +205,8 @@ export function runOxlint(projectDir, toolRoot, targets, opts = {}) {
       });
     }
   }
-  return { available: true, isFallback: cfg.isFallback, parseError: false, errors, warnings, samples };
+  const samples = [...errSamples, ...warnSamples].slice(0, 40);
+  return { available: true, isFallback: cfg.isFallback, configWarning, parseError: false, errors, warnings, samples };
 }
 
 function isSolutionTsconfig(tsconfigPath) {
@@ -266,7 +285,10 @@ export function runDepcruise(projectDir, toolRoot, roots, opts = {}) {
 }
 
 export function runKnip(projectDir, toolRoot, opts = {}) {
-  const empty = { unusedFiles: 0, unusedExports: 0, unusedTypes: 0, unusedDeps: 0, unresolved: 0 };
+  const empty = {
+    unusedFiles: 0, unusedExports: 0, unusedTypes: 0, unusedDeps: 0, unresolved: 0,
+    unusedFileList: [], unusedExportList: [], unusedDepList: [],
+  };
   if (!fs.existsSync(path.join(projectDir, 'package.json'))) {
     return { available: true, skipped: true, reason: 'no package.json', parseError: false, ...empty };
   }
@@ -278,19 +300,42 @@ export function runKnip(projectDir, toolRoot, opts = {}) {
   if (!parsed) {
     return { available: true, isFallback: cfg.isFallback, parseError: true, error: res.stderr.trim() || res.stdout.trim() || 'knip returned empty or invalid JSON', ...empty };
   }
-  const unusedFiles = Array.isArray(parsed.files) ? parsed.files.length : 0;
+  const rawFiles = Array.isArray(parsed.files) ? parsed.files : [];
+  const unusedFiles = rawFiles.length;
+  const unusedFileList = rawFiles.slice(0, 30).map((f) => String(f || '').replace(/\\/g, '/'));
+  const unusedExportList = [];
+  const unusedDepList = [];
   let unusedExports = 0;
   let unusedTypes = 0;
   let unusedDeps = 0;
   let unresolved = 0;
   for (const item of Array.isArray(parsed.issues) ? parsed.issues : []) {
-    unusedExports += Array.isArray(item.exports) ? item.exports.length : 0;
+    const file = String(item.file || '').replace(/\\/g, '/');
+    const exps = Array.isArray(item.exports) ? item.exports : [];
+    unusedExports += exps.length;
+    for (const e of exps) {
+      if (unusedExportList.length >= 40) break;
+      const name = typeof e === 'string' ? e : (e && e.name ? e.name : '');
+      if (name) unusedExportList.push({ file, name, line: (e && e.line) || 0 });
+    }
     unusedTypes += Array.isArray(item.types) ? item.types.length : 0;
-    unusedDeps += (Array.isArray(item.dependencies) ? item.dependencies.length : 0)
-      + (Array.isArray(item.devDependencies) ? item.devDependencies.length : 0);
+    const deps = [
+      ...(Array.isArray(item.dependencies) ? item.dependencies : []),
+      ...(Array.isArray(item.devDependencies) ? item.devDependencies : []),
+    ];
+    unusedDeps += deps.length;
+    for (const d of deps) {
+      if (unusedDepList.length >= 20) break;
+      const name = typeof d === 'string' ? d : (d && d.name ? d.name : '');
+      if (name) unusedDepList.push({ file, name });
+    }
     unresolved += Array.isArray(item.unresolved) ? item.unresolved.length : 0;
   }
-  return { available: true, isFallback: cfg.isFallback, parseError: false, unusedFiles, unusedExports, unusedTypes, unusedDeps, unresolved };
+  return {
+    available: true, isFallback: cfg.isFallback, parseError: false,
+    unusedFiles, unusedExports, unusedTypes, unusedDeps, unresolved,
+    unusedFileList, unusedExportList, unusedDepList,
+  };
 }
 
 export function runJscpd(projectDir, toolRoot, roots, opts = {}) {
