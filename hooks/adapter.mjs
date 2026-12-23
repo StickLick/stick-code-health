@@ -15,7 +15,6 @@ const MAX_LINES = 500;
 const MAX_NOTICES = 8;
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const AGY_EDIT_TOOLS = new Set(['edit_file', 'write_file', 'replace_file_content', 'multi_replace_file_content', 'write_to_file']);
-const AGY_FOOTER = '\nInclude 1 ultra-brief `Code Health:` line under `### Ошибки и сложности`.';
 
 function readStdinJson(timeoutMs = 700) {
   return new Promise((resolve) => {
@@ -176,9 +175,8 @@ function collectNoticesAndSyncMap(files, baseDir) {
   return prioritizeNotices(list);
 }
 
-function formatMessage(notices, withAgyFooter = false) {
-  const base = `[stick-code-health] Issues detected in recently edited file(s):\n- ${notices.join('\n- ')}\nFix critical issues (secrets, security, errors) before finishing.`;
-  return withAgyFooter ? `${base}${AGY_FOOTER}` : base;
+function formatMessage(notices) {
+  return `[stick-code-health] Issues detected in recently edited file(s):\n- ${notices.join('\n- ')}\nFix critical issues (secrets, security, errors) before finishing.`;
 }
 
 function getScratchDir(payload) {
@@ -289,7 +287,7 @@ function handleAntigravity(payload) {
       try { fs.unlinkSync(pendingPath); } catch { /* ignore */ }
       const prioritized = prioritizeNotices(items.filter((x) => typeof x === 'string'));
       if (prioritized.length > 0) {
-        steps.push({ systemMessage: { systemMessage: formatMessage(prioritized, true) } });
+        steps.push({ systemMessage: { systemMessage: formatMessage(prioritized) } });
       }
     }
     return steps.length > 0 ? { injectSteps: steps } : {};

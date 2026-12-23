@@ -137,8 +137,8 @@ test('v1.0.7: live Code Map generation, incremental update, and SessionStart/Pre
       encoding: 'utf8', shell: false, windowsHide: true,
     });
     const lazyMsg = JSON.parse(preLazy.stdout).injectSteps[0].systemMessage.systemMessage;
+    assert.match(lazyMsg, /\[stick-code-health\]/);
     assert.match(lazyMsg, /\[security\]/);
-    assert.match(lazyMsg, /Code Health:/);
   });
 });
 

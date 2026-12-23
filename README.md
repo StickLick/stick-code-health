@@ -23,31 +23,7 @@ Designed so AI coding agents get maximum signal with minimal token overhead:
 | `skills/stick-code-health/SKILL.md` | **≤ 70 lines** | On-demand phased audit & refactor playbook |
 | Compact CLI summary (`audit`) | **≤ 60 lines** | Health Score, deltas, table, top 5 hotspots |
 
-Full untruncated reports and symbol catalogs are written to disk via `--out` / `--report-path` and `--catalog-out`.
-
----
-
-## Benchmark: 77,296-LOC TypeScript / Three.js Game (`v1.0.6`, Zero Repo Linters)
-
-| Model | Mode | Status | Turns / Time | `tsc` | `oxlint` err | Cycles (dep) | Leaks / XSS | Score | Tokens | Rollback |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Baseline (`1d9b17a`)* | — | — | — | 0 | 19 | 9 (10) | 8 / 70 | 0 | — | — |
-| `qwen4-35b-a3b` | `blind` | 🔴 STOP | 82t · 108m | 0 | 19 | 9 (10) | 8 / 70 | 0 | 3.80M | ❌ |
-| `qwen4-35b-a3b` | `+tool` | 🟢 PASS | 134t · 57m28s | **0** | **0** | **0 (0)** | 8 / 70 | **10** | 8.94M | ✅ |
-| `nemotron-120b-a12b` | `blind` | 🔴 REGR | 129t · 25m22s | 0 | 19 | 11 (12) | 7 / 70 | 0 | 12.08M | ❌ |
-| `nemotron-120b-a12b` | `+tool` | 🟡 PARTIAL | **93t** · 32m38s | 0 | 14 | **0 (0)** | 8 / 70 | 0 | **9.53M** | ✅ |
-| `gemini-helium-high` | `blind` | 🟡 PARTIAL | 32t · 4m43s | 0 | 10 | 0 (1) | 5 / 62 | 0 | 3.31M | ❌ |
-| `gemini-helium-high` | `+tool` | 🟢 PASS | 48t · 17m49s | **0** | **0** | **0 (0)** | 4 / 70 | **13** | **4.63M** | ✅ |
-| `gemini-neon-high` | `blind` | 🟡 PARTIAL | 46t · 23m27s | 0 | 10 | 0 (1) | 3 / 68 | 0 | 9.36M | ❌ |
-| `gemini-neon-high` | `+tool` | 🟢 PASS | 70t · 26m43s | **0** | **0** | **0 (0)** | **0 / 50** | **25** | 10.59M | ✅ |
-
-- **Methodology:** Full 4×2 matrix on a real 77,296-LOC (74-file) TypeScript/Three.js game snapshot (`1d9b17a`) built by a frontier model with strict prompt rules, **before** any linter or audit script existed in `package.json` or `node_modules/.bin` (clean `npm ci` with only `three`, `@capacitor/*`, `typescript`, `vite`, `vitest`). Identical Wave 1 prompt, **no artificial turn cap**, identical `max_tokens: 16384` across all open-weights runs, and a single automated judge (`stick-code-health v1.0.6` + `tsc` + 185/185 `vitest`). Wave 1 intentionally leaves 29 legacy god-files (`49.4k` excess LOC) and 50 static `innerHTML` templates untouched, so `25/100` is the Wave 1 ceiling under `v1.0.6`. Active wall time excludes host restart downtime (`>5m` gaps); all 8 runs kept 185/185 tests green.
-- **Takeaway:**
-  - **0 / 4 `blind` models reached `0` lint errors or `Score > 0`** — even blind frontier **`gemini-neon-high`** missed **10 / 19** lint errors and a layer violation (`Score: 0`, `9.36M` tokens, 21 dirty files), while **`nemotron-120b` `blind`** missed all 19 lint errors and **worsened circular imports (`9 → 11`)** at `12.08M` tokens, and **`qwen4-35b` `blind`** timed out after 108m with `0` source edits.
-  - **35B `+tool` beat every `blind` model (including frontier):** **`qwen4-35b-a3b` `+tool`** hit `0 / 0 / 0 (0)` and `Score: 10` in fewer tokens (`8.94M`) than blind frontier `gemini-neon-high` (`9.36M`, `Score: 0`).
-  - **Mid-tier `+tool` beat blind frontier at half the cost:** **`gemini-helium-high` `+tool`** achieved `0 / 0 / 0 (0)`, `Score: 13`, rollback tag, and `0` dirty files using **2.0× fewer tokens** (`4.63M` vs `9.36M`).
-  - **Frontier `+tool` reached the Wave 1 ceiling:** **`gemini-neon-high` `+tool`** scored **`25/100`**, fixing all 19 lint errors, all 9 cycles, **all 8 resource leaks (`148 → 0` allocs)**, and **20 XSS sinks (`70 → 50`)** with `0` dirty files.
-  - **Honest edge case:** `nemotron-120b` `+tool` broke all 9 cycles (`9 → 0`) and saved **−21% tokens / −28% turns** vs `blind`, but stopped at 14 `oxlint` errors because the Markdown `--out` report caps Oxlint diagnostics at 40 entries (warnings filled the cap before the remaining errors; `qwen4`, `helium`, and `neon` queried `--json` or iterated to `0`). In day-to-day dev, `--diff` and ~100ms passive hooks check only edited files so debt never compounds.
+Full untruncated reports and live project code maps are written to disk via `--out` / `--report-path`, `map`, and `--catalog-out`.
 
 ---
 
@@ -77,7 +53,7 @@ node scripts/install.mjs --harness antigravity
 node scripts/install.mjs --harness antigravity --dest ~/.gemini/config/plugins/stick-code-health
 ```
 
-Installs plugin manifest, `PostToolUse` + `PreInvocation` passive hook (`hooks/adapter.mjs`), `skills/`, `rules/`, `core/`, `bin/`, and `presets/`.
+Installs plugin manifest, `SessionStart` + `PostToolUse` + `PreInvocation` passive hook (`hooks/adapter.mjs`), `skills/`, `rules/`, `core/`, `bin/`, and `presets/`.
 
 ### Claude Code
 
@@ -127,8 +103,8 @@ Produces `stick-code-health-antigravity`, `stick-code-health-claude-code`, `stic
 - **Security** — Real-format secrets (OpenAI/Anthropic, GitHub, AWS, Google, Slack, Telegram, private keys, JWT) and high-entropy hardcoded assignments (always masked as `abcd****...wxyz`), tracked `.env*` files in Git (allowlisting `.env.example`/`.sample`/`.template`/`.schema`/`.dist`), dangerous sinks (`innerHTML`/`outerHTML`, `dangerouslySetInnerHTML`, `insertAdjacentHTML`, `document.write`, `javascript:` URLs, `eval`, `new Function`, SQL interpolation, `exec`/`execSync` interpolation, `rejectUnauthorized: false`, wildcard CORS with credentials, `Math.random()` in auth/token context), plus `npm`/`pnpm` prod CVE audits (skip with `--offline`).
 - **Architecture** — `dependency-cruiser` layer rules, circular dependencies, orphan modules, and TypeScript error checks.
 - **Cleanliness & Leaks** — `oxlint` errors/warnings, `knip` unused files/exports/deps, god-files (`> 450` LOC), god-functions (`> 70` LOC), control-flow nesting depth (`> 4`), and unpaired resource leaks (`addEventListener` excluding `{ once: true }` / `AbortController` `signal`, `setInterval`, `requestAnimationFrame`, DOM observers, `WebSocket`/`EventSource`, `URL.createObjectURL`, React `useEffect`, and Three.js GPU allocations).
-- **Reuse** — `jscpd` clone detection, exported symbol catalog generation, duplicate export names, and semantic helper clusters (including `--cross` across sibling repos).
-- **Health Score & Ratchet** — 0–100 score (`A`–`F` grade) cached per project via content hashes (`STICK_CODE_HEALTH_CACHE` or `~/.cache/stick-code-health`). Failed gates (`--fail-on-regression`) never overwrite the cached baseline.
+- **Live Code Map & Reuse** — Generates a layer-grouped `.agents/CODE_MAP.md` (`stick-code-health map`) with exported function/class signatures, return types, line numbers, and JSDoc summaries, auto-updates touched files on edit hooks, and injects a compact digest on `SessionStart` so agents reuse existing utilities. Also runs `jscpd` clone detection, duplicate export names, and semantic helper clusters (including `--cross` across sibling repos).
+- **Health Score & Ratchet** — 0–100 score (`A`–`F` grade; 0-file scans fail explicitly as `N/A` instead of scoring `100/100`) cached per project via content hashes (`STICK_CODE_HEALTH_CACHE` or `~/.cache/stick-code-health`). Failed gates (`--fail-on-regression`) never overwrite the cached baseline.
 
 ---
 
@@ -137,6 +113,7 @@ Produces `stick-code-health-antigravity`, `stick-code-health-claude-code`, `stic
 ```text
 stick-code-health audit [dir] [options]
 stick-code-health audit --cross <dir1> <dir2> [...] [options]
+stick-code-health map [dir] [--out <file>] [--roots <csv>] [--extra-dirs <csv>]
 stick-code-health check [files...] [--staged] [--max-lines <n>]
 stick-code-health init [dir] [--force]
 stick-code-health install [args...]
@@ -151,11 +128,13 @@ stick-code-health --help | --version
 | `--profile <auto\|web\|react\|vue\|node\|game\|monorepo>` | Override automatic project profile detection |
 | `--roots <csv>` | Scan only these comma-separated relative directories (repeatable; overrides auto-detection) |
 | `--extra-dirs <csv>` | Append extra directories to auto-detected roots (repeatable) |
-| `--out <file>` | Write full untruncated Markdown report to file |
+| `--out <file>` | Write full untruncated Markdown report to file (includes actionable Knip, JSCPD, and duplicate export details) |
 | `--report-path <file>` | Alias for `--out` (recorded as `lastReportPath` in cache) |
-| `--catalog-out <file>` | Write Markdown symbol catalog of exported helpers |
+| `--catalog-out <file>` | Write Markdown code map of exported helpers to a custom path |
+| `--map` / `--no-map` | Generate/refresh `.agents/CODE_MAP.md` (auto-refreshed when it already exists unless `--no-map`) |
 | `--check-cache` | Fast hash comparison against cached baseline (`NO_BASELINE` / `UNCHANGED` / `CHANGED`) |
 | `--diff` | Audit only changed files (no baseline overwrite) |
+| `--strict` | With `--diff`, also run `tsc` + `dependency-cruiser` and exit `1` on errors |
 | `--cross` | Run cross-project duplicate & reuse analysis across multiple directories |
 | `--json` | Output raw JSON report to stdout |
 | `--full` | Output full Markdown report to stdout |

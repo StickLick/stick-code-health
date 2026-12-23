@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/adapter.mjs\" --harness claude-code",
-            "timeout": 8
+            "timeout": 12
           }
         ]
       }
